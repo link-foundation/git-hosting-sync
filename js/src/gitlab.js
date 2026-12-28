@@ -25,7 +25,7 @@ export function publicReader(call, endpoint, project) {
         scope = scope?.[key.split("(")[0]];
         if (key === "nodes") {
           if (scope?.length !== 1)
-            throw Error("Missing GitLab personal snippet");
+            throw Error("Missing GitLab connection node");
           scope = scope[0];
         }
       }
@@ -46,6 +46,32 @@ export function publicReader(call, endpoint, project) {
     return rows;
   }
   return {
+    async boards() {
+      const rows = await connection(
+        "boards",
+        `id name webUrl hideBacklogList hideClosedList weight
+        milestone { id title } assignee { id username } iteration { id title }`,
+      );
+      for (const board of rows) {
+        const scope = ["board(id: " + JSON.stringify(board.id) + ")"];
+        board.labels = await connection("labels", "id title color", scope);
+        board.lists = await connection(
+          "lists",
+          `id listType position title label { id name: title color }
+          milestone { id title } assignee { id username } iteration { id title }
+          maxIssueCount maxIssueWeight limitMetric`,
+          scope,
+        );
+        for (const list of board.lists) {
+          list.issues = await connection("issues", "id iid projectId", [
+            ...scope,
+            "lists(id: " + JSON.stringify(list.id) + ")",
+            "nodes",
+          ]);
+        }
+      }
+      return rows;
+    },
     personalSnippets: (id) =>
       connection(
         "snippets",

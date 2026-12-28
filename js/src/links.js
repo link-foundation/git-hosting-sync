@@ -45,6 +45,14 @@ export function relationships(data) {
         add(repo, key, resource);
         for (const item of row.items ?? [])
           add(resource, "item", item.content?.id ?? item.id);
+        if (key === "projects" && data.resources.provider === "gitlab")
+          for (const column of row.lists ?? []) {
+            const list = resource + "/lists/" + column.id;
+            add(resource, "column", list);
+            for (const issue of column.issues ?? [])
+              if (issue.projectId === data.repo.id)
+                add(list, "card", "issue/" + issue.iid);
+          }
         for (const note of row.comments ?? []) {
           const child = resource + "/comments/" + note.id;
           add(resource, "comment", child);

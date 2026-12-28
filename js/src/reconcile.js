@@ -1,7 +1,7 @@
 import { digest } from "./git.js";
 
 const footer = /\n\n<!-- git-hosting-sync:([a-f0-9]{64}):([a-f0-9]{64}) -->$/;
-const keyOf = (item) => item.body.match(footer)?.[1];
+export const keyOf = (item) => item.body.match(footer)?.[1];
 const content = (item) => [
   item.type,
   item.title,

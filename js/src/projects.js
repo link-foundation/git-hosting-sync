@@ -1,3 +1,4 @@
+import { readBoards, copyBoard } from "./boards.js";
 import { graph, pages } from "./graphql.js";
 import { digest } from "./git.js";
 
@@ -27,17 +28,8 @@ const values = [
   .join("\n");
 
 export async function projects(api, repo) {
-  const {
-    http: { list },
-    base,
-    dialect,
-  } = api;
-  if (dialect === "gitlab") {
-    const rows = await list(base + "/boards");
-    for (const row of rows)
-      row.lists = await list(base + "/boards/" + enc(row.id) + "/lists");
-    return rows;
-  }
+  const { dialect } = api;
+  if (dialect === "gitlab") return readBoards(api, repo);
   if (dialect !== "github")
     throw Error("Projects require GitHub Projects or GitLab boards");
   const rows = await pages(
@@ -71,43 +63,6 @@ async function mutate(api, verb, input, selection) {
   );
   if (!data[verb]) throw Error("Missing " + verb + " result");
   return data[verb];
-}
-
-async function copyBoard(api, board, { save, ledger, log, dryRun }, key) {
-  const {
-    http: { list, call },
-    base,
-  } = api;
-  const path = base + "/boards";
-  const all = await list(path);
-  const name = board.name ?? board.title;
-  let target = all.find((b) => b.id === ledger[key]?.id);
-  if (!target) {
-    if (all.some((b) => b.name === name))
-      throw Error("Unmanaged GitLab board " + name);
-    log("create board " + name);
-    if (dryRun) return;
-    target = await call(path, "POST", { name });
-    save(key, { id: target.id });
-  }
-  const endpoint = path + "/" + enc(target.id) + "/lists";
-  const existing = await list(endpoint);
-  const labels = await list(base + "/labels");
-  const columns =
-    board.lists?.map((l) => l.label?.name) ??
-    board.fields
-      ?.find((f) => f.name === "Status")
-      ?.options?.map((o) => o.name) ??
-    [];
-  for (const name of columns) {
-    if (!name || existing.some((l) => l.label?.name === name)) continue;
-    log("create board column " + name);
-    if (dryRun) continue;
-    const label =
-      labels.find((l) => l.name === name) ??
-      (await call(base + "/labels", "POST", { name, color: "#808080" }));
-    await call(endpoint, "POST", { label_id: label.id });
-  }
 }
 
 function iterations(field) {
@@ -257,7 +212,15 @@ async function copyItems(api, data, source, target, { save, ledger, log }) {
         const type = content.__typename === "Issue" ? "issue" : "pull";
         const record =
           ledger[digest([data.sourceId, type, String(content.number)])];
-        if (content.repository.id !== data.repo.node_id || !record) {
+        const repositoryId =
+          data.resources.provider === "gitlab"
+            ? data.repo.id
+            : data.repo.node_id;
+        if (
+          !repositoryId ||
+          content.repository?.id !== repositoryId ||
+          !record
+        ) {
           log("archive only project item " + item.id);
           continue;
         }
@@ -280,23 +243,41 @@ async function copyItems(api, data, source, target, { save, ledger, log }) {
         hash: digest([content.title, content.body]),
       });
     }
-    for (const value of item.values) {
-      const field = target.fields.find((f) => f.name === value.field?.name);
-      if (!field) continue;
-      const next = mappedValue(value, field, source);
-      if (!next) {
+    for (const field of target.fields) {
+      const value = item.values.find((v) => v.field?.name === field.name);
+      const old = current.values?.find((v) => v.field?.id === field.id);
+      if (
+        !value &&
+        (!old || !source.fields?.some((f) => f.name === field.name))
+      )
+        continue;
+      const next = value ? mappedValue(value, field, source) : null;
+      if (value && !next) {
         log("archive only field " + field.name);
         continue;
       }
-      const old = current.values?.find((v) => v.field?.id === field.id);
-      if (old && digest(mappedValue(old, field, target)) === digest(next))
+      const fieldKey = digest([
+        "project-value",
+        projectId,
+        current.id,
+        field.id,
+      ]);
+      const previous = ledger[fieldKey]?.hash;
+      const actual = digest(old ? mappedValue(old, field, target) : null);
+      const hash = digest(next);
+      if (actual === hash) continue;
+      if (previous ? actual !== previous : old) {
+        log("preserve edited project field " + field.name);
         continue;
+      }
+      const input = { projectId, itemId: current.id, fieldId: field.id };
       await mutate(
         api,
-        "updateProjectV2ItemFieldValue",
-        { projectId, itemId: current.id, fieldId: field.id, value: next },
+        next ? "updateProjectV2ItemFieldValue" : "clearProjectV2ItemFieldValue",
+        next ? { ...input, value: next } : input,
         "projectV2Item { id }",
       );
+      save(fieldKey, { hash });
     }
     if (item.isArchived && !current.isArchived)
       await mutate(
@@ -314,7 +295,7 @@ export async function copyProjects(api, repo, data, context) {
   for (const source of data.resources.projects) {
     const key = digest(["project", data.sourceId, source.id]);
     if (api.dialect === "gitlab") {
-      await copyBoard(api, source, context, key);
+      await copyBoard(api, source, data, context, key);
       continue;
     }
     if (api.dialect !== "github") {
@@ -351,9 +332,10 @@ export async function copyProjects(api, repo, data, context) {
     const { readme, shortDescription, closed } = source;
     if (
       target.title !== title ||
-      target.readme !== readme ||
-      target.shortDescription !== shortDescription ||
-      target.closed !== closed
+      (readme !== undefined && target.readme !== readme) ||
+      (shortDescription !== undefined &&
+        target.shortDescription !== shortDescription) ||
+      (closed !== undefined && target.closed !== closed)
     )
       await mutate(
         api,

@@ -1,0 +1,91 @@
+[
+  {
+    "id": 3615813,
+    "name": "Development",
+    "webUrl": "https://gitlab.com/gitlab-examples/review-apps-nomad/-/boards/3615813",
+    "hideBacklogList": false,
+    "hideClosedList": false,
+    "weight": null,
+    "milestone": null,
+    "assignee": null,
+    "iteration": null,
+    "labels": [],
+    "lists": [
+      {
+        "id": "gid://gitlab/List/10323914",
+        "listType": "backlog",
+        "position": null,
+        "title": "Open",
+        "label": null,
+        "milestone": null,
+        "assignee": null,
+        "iteration": null,
+        "maxIssueCount": 0,
+        "maxIssueWeight": 0,
+        "limitMetric": null,
+        "issues": [
+          {
+            "id": "gid://gitlab/Issue/119363421",
+            "iid": "1",
+            "projectId": 31345393
+          }
+        ]
+      },
+      {
+        "id": "gid://gitlab/List/10323915",
+        "listType": "closed",
+        "position": null,
+        "title": "Closed",
+        "label": null,
+        "milestone": null,
+        "assignee": null,
+        "iteration": null,
+        "maxIssueCount": 0,
+        "maxIssueWeight": 0,
+        "limitMetric": null,
+        "issues": []
+      }
+    ],
+    "globalId": "gid://gitlab/Board/3615813",
+    "title": "Development",
+    "items": [
+      {
+        "id": "gid://gitlab/Issue/119363421",
+        "content": {
+          "__typename": "Issue",
+          "id": "gid://gitlab/Issue/119363421",
+          "number": "1",
+          "repository": {
+            "id": 31345393
+          }
+        },
+        "values": [
+          {
+            "field": {
+              "name": "Status"
+            },
+            "name": "Open"
+          }
+        ]
+      }
+    ],
+    "fields": [
+      {
+        "name": "Status",
+        "dataType": "SINGLE_SELECT",
+        "options": [
+          {
+            "name": "Open",
+            "color": "GRAY",
+            "description": ""
+          },
+          {
+            "name": "Closed",
+            "color": "GRAY",
+            "description": ""
+          }
+        ]
+      }
+    ]
+  }
+]
