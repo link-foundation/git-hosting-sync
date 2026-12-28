@@ -1,0 +1,58 @@
+[
+  {
+    "completed_at": "2026-12-28T15:49:29Z",
+    "conclusion": "cancelled",
+    "created_at": "2026-12-28T15:43:45Z",
+    "name": "detect",
+    "runner_name": "",
+    "steps": []
+  },
+  {
+    "completed_at": "2026-12-28T15:43:45Z",
+    "conclusion": "skipped",
+    "created_at": "2026-12-28T15:43:45Z",
+    "name": "preflight",
+    "runner_name": null,
+    "steps": []
+  },
+  {
+    "completed_at": "2026-12-28T15:49:29Z",
+    "conclusion": "cancelled",
+    "created_at": "2026-12-28T15:49:30Z",
+    "name": "fast",
+    "runner_name": null,
+    "steps": []
+  },
+  {
+    "completed_at": "2026-12-28T15:49:29Z",
+    "conclusion": "cancelled",
+    "created_at": "2026-12-28T15:49:30Z",
+    "name": "CodeQL ${{ matrix.language }}",
+    "runner_name": null,
+    "steps": []
+  },
+  {
+    "completed_at": "2026-12-28T15:49:29Z",
+    "conclusion": "cancelled",
+    "created_at": "2026-12-28T15:49:30Z",
+    "name": "Node.js ${{ matrix.node-version }}",
+    "runner_name": null,
+    "steps": []
+  },
+  {
+    "completed_at": "2026-12-28T15:49:30Z",
+    "conclusion": "cancelled",
+    "created_at": "2026-12-28T15:49:30Z",
+    "name": "release",
+    "runner_name": null,
+    "steps": []
+  },
+  {
+    "completed_at": "2026-12-28T15:49:30Z",
+    "conclusion": "cancelled",
+    "created_at": "2026-12-28T15:49:30Z",
+    "name": "Pipeline status",
+    "runner_name": null,
+    "steps": []
+  }
+]

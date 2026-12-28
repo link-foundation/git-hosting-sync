@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 export const digest = (value) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
-function remote(url) {
+export function remote(url) {
   if (typeof url !== "string" || !url || /^-|[\r\n\0]|^ext::/.test(url))
     throw Error("Invalid Git remote");
   if (/^https?:/.test(url)) {
@@ -15,7 +15,12 @@ function remote(url) {
       throw Error("Use a Git credential helper instead of credentials in URLs");
     }
   }
-  return /^(?:[\w+.-]+:|[^/]+@[^/]+:)/.test(url) ? url : resolve(url);
+  if (/^[\w+.-]+:/.test(url)) return url;
+  // In user@host:path both separators precede the first slash. Search once
+  // so repeated @ characters in local paths cannot cause backtracking.
+  const [prefix] = url.split("/", 1);
+  const at = prefix.indexOf("@", 1);
+  return at !== -1 && prefix.includes(":", at + 2) ? url : resolve(url);
 }
 
 function git(cwd, args, input, maxBuffer = 32 * 1024 * 1024) {

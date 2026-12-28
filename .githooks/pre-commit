@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Avoid staging unrelated edits to partially staged files.
+# Leave partially staged files alone.
 while IFS= read -r -d '' file; do
   if git diff --quiet -- "$file"; then
     node_modules/.bin/prettier --write --ignore-unknown -- "$file"
     git add -- "$file"
   fi
-done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.js' '*.yml' '*.json' ':!package-lock.json')
-npm run check
+done < <(git diff --cached --name-only --diff-filter=ACMR -z -- '*.js' '*.mjs' '*.cjs' '*.yml' '*.yaml' '*.json' ':!package-lock.json' ':!dev/log/**')
 gitleaks git --staged --redact
+npm run check

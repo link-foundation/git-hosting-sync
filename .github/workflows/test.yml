@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, issue-5-3bad9ac8]
+    branches: [main]
   pull_request:
     types: [synchronize, ready_for_review]
   workflow_dispatch:
@@ -17,70 +17,71 @@ on:
 permissions:
   contents: read
 
+# checkout invokes git init before any step can configure the default branch.
+env:
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.action == 'synchronize' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
+
 jobs:
   detect:
+    name: detect
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
+      actions: read # Read successful push history to select a comparison base.
     outputs:
       code: ${{ steps.diff.outputs.code }}
       workflow: ${{ steps.diff.outputs.workflow }}
       full: ${{ steps.diff.outputs.full }}
       base: ${{ steps.diff.outputs.base }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check merge preview includes the current base
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_BRANCH: ${{ github.base_ref }}
-        run: |
-          git merge-base --is-ancestor "origin/$BASE_BRANCH" HEAD || {
-            echo "::error::Merge the latest base branch and rerun checks"
-            exit 1
-          }
-          echo "::warning::Verify the transfer and trusted publisher on main. This PR does not receive release credentials."
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
           ACTION: ${{ github.event.action }}
           BASE_BRANCH: ${{ github.base_ref }}
+          CI_VERBOSE: ${{ runner.debug }}
           BEFORE: ${{ github.event.before }}
         run: bash scripts/changes.sh
 
   preflight:
+    name: preflight
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
-      id-token: write
+      id-token: write # Exchange an ephemeral OIDC proof with npm.
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           package-manager-cache: false
       - run: node scripts/release.js preflight
 
   fast:
+    name: fast
     needs: [detect, preflight]
     if: >-
       !cancelled() && needs.detect.result == 'success' &&
       (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
-    concurrency:
-      group: fast-${{ github.event.action == 'synchronize' && github.ref || github.run_id }}
-      cancel-in-progress: ${{ github.event.action == 'synchronize' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -89,42 +90,84 @@ jobs:
           curl -fsSL --retry 2 -o "$RUNNER_TEMP/leaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/leaks.tar.gz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/leaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
-          "$RUNNER_TEMP/gitleaks" dir --redact .
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+          "$RUNNER_TEMP/gitleaks" dir --redact --max-archive-depth=1 .
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci --ignore-scripts
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Validate code, documentation, changesets and package
-        if: needs.detect.outputs.code == 'true' || github.ref == 'refs/heads/main'
         env:
           COMPARE_BASE: ${{ needs.detect.outputs.base }}
         run: npm run check
-      - name: Validate documentation and release notes
-        if: needs.detect.outputs.code != 'true' && github.ref != 'refs/heads/main'
-        env:
-          COMPARE_BASE: ${{ needs.detect.outputs.base }}
-        run: node scripts/quality.js
       - name: Audit locked dependencies
-        if: needs.detect.outputs.code == 'true'
         run: npm audit --package-lock-only --audit-level=high
+      - name: Check standalone shell scripts and hooks
+        if: needs.detect.outputs.workflow == 'true'
+        run: |
+          set -o pipefail
+          git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck --
+      - name: Check public documentation links
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event.action == 'ready_for_review'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/links.tar.gz" https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz
+          echo "1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a  $RUNNER_TEMP/links.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/links.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 lychee-x86_64-unknown-linux-gnu/lychee
+          "$RUNNER_TEMP/lychee" --mode task --no-progress --max-retries 3 --exclude-private README.md CHANGELOG.md
       - name: Fast regressions
         if: needs.detect.outputs.code == 'true' && needs.detect.outputs.full != 'true'
         run: npm run test:fast
       - name: Lint actions and embedded shell
         if: needs.detect.outputs.workflow == 'true'
-        uses: docker://rhysd/actionlint:1.7.12
+        uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # v1.7.12
         with:
-          args: -color
+          # Remove when rhysd/actionlint#657 ships. quality.js validates queue independently.
+          args: -color -ignore "unexpected key .queue. for .concurrency. section"
       - name: Workflow security review
         if: needs.detect.outputs.workflow == 'true'
-        run: pipx run --spec zizmor==1.33.1 zizmor --offline --format github --min-confidence medium .github/workflows
+        run: pipx run --spec zizmor==1.33.1 zizmor --offline --format github --persona auditor .github/workflows
+
+  security:
+    name: CodeQL ${{ matrix.language }}
+    needs: [detect, fast]
+    if: >-
+      !cancelled() && needs.fast.result == 'success' && needs.detect.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: read # Read CodeQL feature flags and recommended CLI version.
+    env:
+      # Keep full-query analysis and file coverage on the PR merge preview.
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"
+      CODEQL_ACTION_FILE_COVERAGE_ON_PRS: "true"
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: ${{ matrix.language }}
+          trap-caching: false
+          config: |
+            paths-ignore:
+              - experiments
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          upload: never
+          output: codeql-results
+      - name: Verify local SARIF even on forks
+        run: node scripts/security.js codeql-results
 
   full:
     needs: [detect, fast]
     if: >-
       !cancelled() && needs.fast.result == 'success' && needs.detect.outputs.full == 'true'
-      && (needs.detect.outputs.code == 'true' || github.ref == 'refs/heads/main')
+      && needs.detect.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -133,19 +176,20 @@ jobs:
         node-version: [22, 24]
     name: Node.js ${{ matrix.node-version }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node-version }}
-          cache: npm
-      - run: npm ci --ignore-scripts
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: git lfs version
       - run: npm test
       - name: Smoke test tarball against locked dependencies
         run: |
-          archive=$(npm pack --silent)
+          archive=$(npm pack --ignore-scripts --silent)
           mkdir node_modules/git-hosting-sync
           tar -xzf "$archive" --strip-components=1 -C node_modules/git-hosting-sync
           ln -s ../git-hosting-sync/cli.js node_modules/.bin/git-hosting-sync
@@ -153,24 +197,26 @@ jobs:
           node --input-type=module -e 'import { sync } from "git-hosting-sync"; if(typeof sync !== "function") process.exit(1)'
 
   release:
-    needs: [preflight, fast, full]
+    name: release
+    needs: [preflight, fast, full, security]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
-      && needs.preflight.result == 'success' && needs.fast.result == 'success' && needs.full.result == 'success'
+      && needs.preflight.result == 'success' && needs.fast.result == 'success' && needs.full.result == 'success' && needs.security.result == 'success'
     concurrency:
       group: release-${{ github.repository }}
       cancel-in-progress: false
+      queue: max
     permissions:
-      contents: write
-      id-token: write
+      contents: write # Push version metadata and create a GitHub release.
+      id-token: write # Exchange an ephemeral OIDC proof with npm.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           package-manager-cache: false
@@ -180,3 +226,20 @@ jobs:
         run: |
           gh auth setup-git
           node scripts/release.js publish
+
+  status:
+    name: Pipeline status
+    needs: [detect, preflight, fast, full, security, release]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Verify every required job ran
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          PUBLISH: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish) }}
+          ACTION: ${{ github.event.action }}
+        run: node scripts/status.js

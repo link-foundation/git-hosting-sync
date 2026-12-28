@@ -20,7 +20,9 @@ echo '[{"name":"chatgpt-discord-bot"}]' > "$WORK/data/deep-foundation/org.repos.
 git clone -q https://github.com/deep-foundation/chatgpt-discord-bot.git "$WORK/data/deep-foundation/chatgpt-discord-bot" 2>&1
 ln -s "$REPO_DIR/node_modules" "$WORK/node_modules"
 sed 's/import simpleGit from/import { simpleGit } from/' "$SCRIPT" > "$WORK/script.mjs"; cp "$REPO_DIR/lib.js" "$WORK/lib.js"
-cd "$WORK"
+cd "$WORK" || exit 1
 GITHUB_ACCESS_TOKEN=x SOURCE_ORGANIZATION=deep-foundation TARGET_ORGANIZATION=link-foundation \
   timeout 60 node script.mjs < /dev/null
-echo "exit status: $?"
+status=$?
+echo "exit status: $status"
+exit "$status"

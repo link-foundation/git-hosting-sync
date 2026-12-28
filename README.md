@@ -4,7 +4,7 @@ Synchronize Git repositories and discussions across hosts or to a renamed backup
 
 ## Installation
 
-Use Node.js 22.13 or later and Git. Install the package by name first. After transfer, the fallback is [github.com/link-foundation/git-hosting-sync](https://github.com/link-foundation/git-hosting-sync).
+Use Node.js 22.13 or later and Git. Install the package by name first. The fallback is [github.com/link-foundation/git-hosting-sync](https://github.com/link-foundation/git-hosting-sync).
 
 ```bash
 npm install --global git-hosting-sync || npm install --global github:link-foundation/git-hosting-sync
@@ -77,11 +77,13 @@ For a [restore from Git](examples/restore.json), point the source at the backup 
 
 ## Publishing
 
-1. After transfer, verify the package repository URL and available name. Run `npm ci`, `npm run check`, `npm test` and inspect `npm pack --dry-run`. The maintainer performs the first `npm publish --access public` manually.
+1. Run `npm ci`, `npm run check`, `npm test` and inspect `npm pack --dry-run`. The package is already published. Only a new package name needs a first manual `npm publish --access public`.
 2. In [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/), authorize GitHub Actions for `link-foundation/git-hosting-sync`, workflow **test.yml**. Allow the Actions bot to push version metadata to main under repository rules. No npm token is stored in CI.
 3. For each production change add a separate `.changeset/<name>.md` with YAML front matter containing `"git-hosting-sync": patch`, `minor` or `major`, then a blank line and release notes. Keep the current package version in PRs. The release job takes the highest bump, updates the changelog and locks, publishes with provenance and verifies registry integrity before creating a GitHub release. Manual dispatch defaults to checks only. Select publish on main to retry.
 
-Install Gitleaks and run `npm run hooks` to enable local formatting, validation and staged secret checks. CI runs fast checks on new PR commits and the complete suite when marked ready, on main, on schedule and on manual runs.
+Install Gitleaks and run `npm run hooks` to enable local formatting, validation and staged secret checks. Run `npm run test:fast` for the commit suite. GitHub Actions checks the PR merge preview, audits the npm lock and runs CodeQL for code changes. Mark the PR ready to run integration tests on Node 22 and 24. Repeat the draft-to-ready transition after further commits to verify the new revision. Documentation-only PRs skip the runtime suites. Main pushes, weekly checks and manual runs exercise both Node versions. These runs require Git LFS.
+
+Enable runner debug logging or set `CI_VERBOSE=1` when invoking `scripts/changes.sh` to see the comparison base and selected checks. Publishing requires main, successful tests and security checks, and the npm publisher preflight. If GitHub rejects a metadata push, check the repository rules before retrying. If registry visibility is unknown, verify the version first.
 
 ## Original GitHub and GitFlic commands
 

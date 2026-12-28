@@ -1,0 +1,24 @@
+✔ a workflow renamed to documentation still runs workflow and code checks (32.240125ms)
+✔ production pushes skip same-SHA greens and always audit and test (35.173792ms)
+✔ markdown-only ready checks remain cheap, shell and sample scripts are executable inputs (63.485375ms)
+✔ an executable placeholder never bypasses validation (41.828625ms)
+✔ workflow runs on main and PRs receive no unconditional credential warnings (0.761584ms)
+✔ quality rejects inconsistent lock metadata, shell overflow and moved production files without a fragment (167.518917ms)
+✔ pipeline status covers every job and rejects unexplained skips, failures and cancellations (0.495208ms)
+✔ CodeQL can read feature settings without write or upload permissions (0.062167ms)
+✔ security gate rejects missing reports, unsuccessful analyses and findings (0.142583ms)
+✔ offline release publishes once, recovers a missing GitHub release and refuses unaudited dependencies (626.488126ms)
+✔ release takes the largest bump, or recovers without a bump (0.649666ms)
+✔ only trusted release jobs can request OIDC and manual runs default to checks (9.8235ms)
+✔ preflight reports manual bootstrap steps before requesting any OIDC credentials (10.556333ms)
+✔ trusted publisher checks npm exchange without publishing or storing credentials (1.356417ms)
+✔ preflight distinguishes malformed registry data and outages from missing setup (1.517583ms)
+✔ recovery accepts only the intended npm version and a public stable release (0.154208ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1083.549959

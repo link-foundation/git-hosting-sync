@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bump, changes, preflight } from "../scripts/release.js";
+import {
+  bump,
+  changes,
+  preflight,
+  validateArtifacts,
+} from "../scripts/release.js";
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 
@@ -32,6 +37,7 @@ test("only trusted release jobs can request OIDC and manual runs default to chec
     }
   }
   assert.equal(jobs.release.concurrency["cancel-in-progress"], false);
+  assert.equal(jobs.release.concurrency.queue, "max");
   assert.ok(jobs.release.needs.includes("preflight"));
   assert.ok(jobs.release.needs.includes("full"));
 });
@@ -75,4 +81,58 @@ test("trusted publisher checks npm exchange without publishing or storing creden
     calls[2].url.href,
     "https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/git-hosting-sync",
   );
+});
+
+test("preflight distinguishes malformed registry data and outages from missing setup", async () => {
+  const env = {
+    GITHUB_REPOSITORY: "link-foundation/git-hosting-sync",
+    ACTIONS_ID_TOKEN_REQUEST_URL: "https://oidc.example/token",
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: "runner",
+  };
+  await assert.rejects(
+    preflight(env, async () => Response.json({})),
+    /unknown/i,
+  );
+  for (const status of [429, 503]) {
+    const replies = [
+      Response.json({ name: "git-hosting-sync" }),
+      Response.json({ value: "token" }),
+      new Response(null, { status }),
+    ];
+    await assert.rejects(
+      preflight(env, async () => replies.shift()),
+      /unknown/i,
+    );
+  }
+});
+
+test("recovery accepts only the intended npm version and a public stable release", () => {
+  const integrity = "sha512-" + Buffer.alloc(64).toString("base64");
+  const pkg = {
+    name: "git-hosting-sync",
+    version: "1.0.0",
+    dist: { integrity },
+  };
+  const release = {
+    id: 1,
+    tag_name: "v1.0.0",
+    draft: false,
+    prerelease: false,
+  };
+  validateArtifacts(pkg, release, "1.0.0");
+  validateArtifacts(pkg, null, "1.0.0");
+  validateArtifacts(null, release, "1.0.0");
+  for (const invalid of [
+    {},
+    { ...pkg, version: "0.1.0" },
+    { ...pkg, dist: {} },
+  ])
+    assert.throws(() => validateArtifacts(invalid, release, "1.0.0"));
+  for (const invalid of [
+    {},
+    { ...release, draft: true },
+    { ...release, prerelease: true },
+    { ...release, tag_name: "v2.0.0" },
+  ])
+    assert.throws(() => validateArtifacts(pkg, invalid, "1.0.0"));
 });

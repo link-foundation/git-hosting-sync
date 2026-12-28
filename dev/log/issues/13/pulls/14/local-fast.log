@@ -1,0 +1,93 @@
+
+> git-hosting-sync@0.1.0 test:fast
+> node test-lib.js && node --test --test-concurrency=1 experiments/test-issue-replay.js experiments/test-providers.js experiments/test-reconcile.js experiments/test-release.js experiments/test-ci.js
+
+Running tests for lib.js...
+
+✅ Test 1: GitHub Pages repository
+✅ Test 2: Dot to dash transformation
+✅ Test 3: Special characters replacement
+✅ Test 4: Numeric prefix should be preserved
+✅ Test 5: Empty string fallback
+✅ Test 6: Existing dashes preserved
+✅ Test 7: Leading/trailing dashes preserved
+✅ Test 8: Consecutive dashes preserved
+✅ Test 9: Valid name unchanged
+✅ Test 10: Underscores preserved
+✅ Test 11: All numeric name preserved
+✅ Test 12: Numeric suffix preserved
+✅ Test 13: Cyrillic letters and digits preserved
+✅ Test 14: Letter case preserved
+✅ Test 15: Each unsupported character replaced without collapsing dashes
+
+=== Test Summary ===
+Total: 15
+Passed: 15
+Failed: 0
+✅ All tests passed!
+✔ a workflow renamed to documentation still runs workflow and code checks (34.948625ms)
+✔ production pushes skip same-SHA greens and always audit and test (41.68775ms)
+✔ markdown-only ready checks remain cheap, shell and sample scripts are executable inputs (72.203375ms)
+✔ an executable placeholder never bypasses validation (40.438959ms)
+✔ workflow runs on main and PRs receive no unconditional credential warnings (0.53925ms)
+✔ quality rejects inconsistent lock metadata, shell overflow and moved production files without a fragment (201.113375ms)
+✔ pipeline status covers every job and rejects unexplained skips, failures and cancellations (0.408333ms)
+✔ security gate rejects missing reports, unsuccessful analyses and findings (0.172667ms)
+✔ offline release publishes once, recovers a missing GitHub release and refuses unaudited dependencies (678.052792ms)
+Issue "Fixed" already exists in repository r. Skipping creation.
+Rate limit: 100/undefined, resets at Invalid Date
+Creating issue "New" in repository r...
+Issue "New" in repository r is created.
+Issue "New" already exists in repository r. Skipping creation.
+✔ replaying a closed or repeated source issue never creates a second copy (19.46375ms)
+✔ all pages of organization repositories, including private repositories, and owner filtering (12.947084ms)
+✔ do not leak credentials on foreign pagination or treat errors as missing repositories (1.048083ms)
+✔ GitLab resolves nested namespaces and uses local merge request IDs for notes and updates (1.517792ms)
+✔ github compatible user, issue and PR endpoints (0.57425ms)
+✔ forgejo compatible user, issue and PR endpoints (0.452125ms)
+✔ codeberg compatible user, issue and PR endpoints (0.283458ms)
+✔ gitverse compatible user, issue and PR endpoints (0.310875ms)
+✔ gitcode compatible user, issue and PR endpoints (0.293416ms)
+✔ gitee compatible user, issue and PR endpoints (0.302292ms)
+✔ crada compatible user, issue and PR endpoints (0.303833ms)
+✔ GitFlic HAL issue pagination, alias normalization and discussions (0.588375ms)
+✔ Bitbucket Cloud follows next and enumerates all pull states (1.242417ms)
+✔ Radicle HTTP delegate discovery, issue comments and patch revisions (0.630375ms)
+✔ GitFlic preserves nested review notes and uses authenticated actor identity (0.336667ms)
+✔ GitHub deletes a confirmed duplicate by its global ID and propagates GraphQL errors (0.169375ms)
+✔ Azure Repos reads full PR descriptions, threads and linked work items only (0.741625ms)
+✔ a host ignoring pagination cannot produce an unbounded inventory (0.312208ms)
+✔ Forgejo can return null reactions, but an absent or malformed response never authorizes removal (0.337541ms)
+✔ SourceCraft uses repository slugs, separate Git endpoint and short opaque pages (0.390292ms)
+✔ SourceCraft archives issue links, attachment metadata, fork branches, inline notes and reviewers (0.737041ms)
+✔ SourceCraft closes issues, publishes PRs and comments, and guards replies and attachments (0.521791ms)
+✔ anonymous GitLab uses public GraphQL for REST-restricted notes and retains numeric identities (0.69525ms)
+✔ incomplete GitLab public notes stop the backup and credentials never silently downgrade (0.618208ms)
+✔ GitLab public labels, milestones and release collections include paginated asset links (0.591417ms)
+✔ GitHub reuses labels, resolves milestone numbers and preserves local changes on replay (0.563625ms)
+✔ GitLab appends labels and references destination milestone IDs on merge requests (0.325291ms)
+✔ Forgejo dry runs plan labels without creating them, and writes use numeric IDs (0.273958ms)
+✔ closed issue, source edits, comment updates and removed markers on the destination (1.894459ms)
+✔ auto-fix removes only verified pristine copies, rechecking activity before deletion (0.446417ms)
+✔ auto-fix also removes clean duplicate comments while preserving edits (0.832708ms)
+✔ native PR lifecycle, replay of review text and archival fallback for forks and merged PRs (0.387458ms)
+✔ adopt historical attribution and never match by title alone (0.201791ms)
+✔ resume an interrupted close and avoid rewriting unchanged identities (0.370667ms)
+✔ do not remove a duplicate comment with a reaction (0.132167ms)
+✔ a foreign copy of a marker must never attract mirrored comments (0.069708ms)
+✔ repair untouched duplicates from the previous pass when the source changes (0.217375ms)
+✔ retain the last clean comment when the canonical edit did not stick (0.155417ms)
+✔ release takes the largest bump, or recovers without a bump (0.745875ms)
+✔ only trusted release jobs can request OIDC and manual runs default to checks (11.017417ms)
+✔ preflight reports manual bootstrap steps before requesting any OIDC credentials (12.293ms)
+✔ trusted publisher checks npm exchange without publishing or storing credentials (1.592125ms)
+✔ preflight distinguishes malformed registry data and outages from missing setup (1.576166ms)
+✔ recovery accepts only the intended npm version and a public stable release (0.1915ms)
+ℹ tests 53
+ℹ suites 0
+ℹ pass 53
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1362.135709

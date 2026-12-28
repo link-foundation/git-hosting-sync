@@ -1,0 +1,12 @@
+✔ Git remotes preserve schemes and SCP syntax while resolving local paths with repeated @ (0.922083ms)
+✔ a real mirror preserves refs, history and destination-only work unless exact is requested (221.170625ms)
+✔ LFS backups transfer the object behind the pointer (207.93125ms)
+✔ a snapshot larger than the Git command output buffer can be restored (772.645334ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1271.080293
