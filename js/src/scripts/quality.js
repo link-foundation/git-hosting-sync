@@ -53,7 +53,14 @@ for (const file of files) {
         Number.isInteger(minutes) && minutes > 0 && minutes <= 30,
         "Missing or excessive timeout for " + name,
       );
-      check(job["runs-on"] === "ubuntu-24.04", "Pin the runner for " + name);
+      check(
+        name === "image"
+          ? job["runs-on"] === "${{ matrix.runner }}" &&
+              job.strategy.matrix.runner.join(",") ===
+                "ubuntu-24.04,ubuntu-24.04-arm"
+          : job["runs-on"] === "ubuntu-24.04",
+        "Pin the runner for " + name,
+      );
       for (const step of job.steps) {
         if (!step.uses) continue;
         check(
@@ -110,7 +117,7 @@ if (process.env.GITHUB_EVENT_NAME === "pull_request") {
     changed.some(
       (p) =>
         !p.endsWith(".md") &&
-        /^(?:js\/src\/|scripts\/|\.github\/workflows\/|\.githooks\/|examples\/.*\.json$|[^/]+\.[cm]?js$|package(-lock)?\.json$|yarn\.lock$)/.test(
+        /^(?:js\/src\/|scripts\/|\.github\/workflows\/|\.githooks\/|Dockerfile$|compose\.yaml$|examples\/.*\.(?:json|lino)$|[^/]+\.[cm]?js$|package(-lock)?\.json$|yarn\.lock$)/.test(
           p,
         ),
     )

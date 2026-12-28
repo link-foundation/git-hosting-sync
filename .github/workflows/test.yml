@@ -196,12 +196,34 @@ jobs:
           node_modules/.bin/git-hosting-sync --help
           node --input-type=module -e 'import { sync } from "git-hosting-sync"; if(typeof sync !== "function") process.exit(1)'
 
+  image:
+    needs: [detect, fast]
+    if: >-
+      !cancelled() && needs.fast.result == 'success' && needs.detect.outputs.full == 'true'
+      && needs.detect.outputs.code == 'true'
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build and smoke test on native hardware
+        run: |
+          SYNC_API_TOKEN=fixture SOURCE_TOKEN=fixture docker compose config --quiet
+          docker build -t sync-test .
+          docker run --rm sync-test --help
+          docker run --rm --entrypoint git sync-test lfs version
+
   release:
     name: release
-    needs: [preflight, fast, full, security]
+    needs: [preflight, fast, full, image, security]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
-      && needs.preflight.result == 'success' && needs.fast.result == 'success' && needs.full.result == 'success' && needs.security.result == 'success'
+      && needs.preflight.result == 'success' && needs.fast.result == 'success' && needs.full.result == 'success' && needs.image.result == 'success' && needs.security.result == 'success'
     concurrency:
       group: release-${{ github.repository }}
       cancel-in-progress: false
@@ -229,7 +251,7 @@ jobs:
 
   status:
     name: Pipeline status
-    needs: [detect, preflight, fast, full, security, release]
+    needs: [detect, preflight, fast, full, image, security, release]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

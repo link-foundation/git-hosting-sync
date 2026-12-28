@@ -14,6 +14,7 @@ export function verify(results, event, action, publish) {
     detect: true,
     fast: true,
     security: code === "true",
+    image: !commit && code === "true",
     full: !commit && code === "true",
     preflight: publish,
     release: publish,

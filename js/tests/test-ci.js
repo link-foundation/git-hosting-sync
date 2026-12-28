@@ -194,7 +194,7 @@ test("pipeline status covers every job and rejects unexplained skips, failures a
   all.preflight.result = all.release.result = "skipped";
   verify(all, "schedule", "", false);
   verify(all, "workflow_dispatch", "", false);
-  all.full.result = "skipped";
+  all.image.result = all.full.result = "skipped";
   assert.throws(() => verify(all, "pull_request", "ready_for_review", false));
   all.detect.outputs.full = "false";
   verify(all, "pull_request", "synchronize", false);

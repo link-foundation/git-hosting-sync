@@ -9,11 +9,19 @@ import {
 import { resolve, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { endpoint, isPrivate, validPart } from "./providers.js";
-import { digest, mirror, prepareMirror, readArchive } from "./git.js";
+import {
+  initializeBackup,
+  digest,
+  mirror,
+  prepareMirror,
+  readArchive,
+} from "./git.js";
 import { reconcile } from "./reconcile.js";
 
+export { createService } from "./service.js";
 export { providers } from "./providers.js";
 export { mirror, reconcile };
+export { readConfig, relationships } from "./links.js";
 
 function mappings(names, from, to, config) {
   const sources = new Set();
@@ -90,6 +98,11 @@ async function once(config, from, to, plan, log) {
   }
   if (restricted && !isPrivate(targetRepo))
     throw Error("Refusing private to public sync");
+  if (config.backup)
+    initializeBackup(
+      target,
+      data.repo.default_branch ?? data.repo.defaultBranch,
+    );
   const git = prepareMirror({
     sourceArchiveBranch: config.source.archiveBranch,
     reviewRefs:
@@ -144,6 +157,7 @@ async function once(config, from, to, plan, log) {
   }
   git.prune();
   log(`${name} → ${dest}: ${git.changes.length} ref changes (backup ${dir})`);
+  if (config.backup) log("Local repository " + target);
   const api = to.tracker(dest, targetRepo);
   if (!api || (!data.records.length && !api.catalog)) return;
   const state = join(dir, "identities.json");
@@ -168,7 +182,7 @@ async function once(config, from, to, plan, log) {
 }
 
 export async function sync(config, { transport, log = console.log } = {}) {
-  for (const key of ["dryRun", "autoFix", "exact", "lfs"]) {
+  for (const key of ["dryRun", "autoFix", "exact", "lfs", "backup", "debug"]) {
     if (config[key] !== undefined && typeof config[key] !== "boolean")
       throw Error(key + " must be boolean");
   }
@@ -179,7 +193,28 @@ export async function sync(config, { transport, log = console.log } = {}) {
       "An explicit source identity or snapshot requires one repository",
     );
   const from = endpoint({ ...config.source, debug: config.debug }, transport);
+  if (config.backup) {
+    if (config.target) throw Error("Local backup cannot specify a target");
+    config = {
+      ...config,
+      exact: true,
+      archiveBranch: config.archiveBranch ?? "backup/metadata",
+      target: { provider: "git", kind: "user", owner: "backup" },
+    };
+  } else if (!config.target) throw Error("Specify a target or enable backup");
   const to = endpoint({ ...config.target, debug: config.debug }, transport);
+  if (config.backup)
+    to.url = (name) =>
+      resolve(
+        config.directory ?? "data/git-hosting-sync",
+        "repositories",
+        digest([
+          config.source.provider,
+          config.source.web,
+          config.source.owner,
+          name,
+        ]) + ".git",
+      );
   if (to.dialect === "radicle")
     throw Error(
       "radicle-httpd is read-only. Use a radicle remote helper and archiveBranch as target",

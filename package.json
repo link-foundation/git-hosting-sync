@@ -48,7 +48,8 @@
   },
   "files": [
     "js/src/*.js",
-    "examples/*.json"
+    "examples/*.json",
+    "examples/*.lino"
   ],
   "publishConfig": {
     "access": "public",

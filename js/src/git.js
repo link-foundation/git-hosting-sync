@@ -1,3 +1,4 @@
+import { relationships } from "./links.js";
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -62,7 +63,12 @@ export function snapshot(dir, data) {
     ["hash-object", "-w", "--stdin"],
     JSON.stringify(data, null, 2),
   );
-  const tree = git(dir, ["mktree"], `100644 blob ${blob}\tsnapshot.json\n`);
+  const graph = git(dir, ["hash-object", "-w", "--stdin"], relationships(data));
+  const tree = git(
+    dir,
+    ["mktree"],
+    `100644 blob ${blob}\tsnapshot.json\n100644 blob ${graph}\tlinks.lino\n`,
+  );
   const previous = run("for-each-ref", "--format=%(objectname)", ref);
   if (previous && run("rev-parse", previous + "^{tree}") === tree)
     return previous;
@@ -130,7 +136,12 @@ function resumeArchive(dir, target, archive, tip, sourceId) {
     if (base === tip) return;
     if (base !== local) throw Error("Archive history diverged");
   }
-  if (!sourceId || run("ls-tree", "--name-only", tip) !== "snapshot.json")
+  if (
+    !sourceId ||
+    !["snapshot.json", "links.lino\nsnapshot.json"].includes(
+      run("ls-tree", "--name-only", tip),
+    )
+  )
     throw Error("Archive branch is not a dedicated backup of this source");
   const prior = readSnapshot(dir, tip);
   if (sourceId !== prior.sourceId)
@@ -350,4 +361,13 @@ export function mirror(options) {
   update();
   prune();
   return result;
+}
+
+export function initializeBackup(path, branch) {
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  git(path, ["init", "--bare", "--quiet"]);
+  if (branch) {
+    git(path, ["check-ref-format", "refs/heads/" + branch]);
+    git(path, ["symbolic-ref", "HEAD", "refs/heads/" + branch]);
+  }
 }

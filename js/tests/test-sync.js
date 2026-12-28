@@ -286,3 +286,41 @@ test("resuming with a fresh cache appends to the same archive and rejects a diff
   await assert.rejects(sync(config, quiet), /archive.*source/i);
   assert.equal(git("-C", "two", "rev-parse", "metadata"), latest);
 });
+
+test(
+  "target-free backup can be restored after replay, with portable links",
+  { timeout: 15000 },
+  async (t) => {
+    const { config, git } = setup(t);
+    const { target, ...backup } = config;
+    backup.backup = true;
+    const messages = [];
+    const log = (m) => messages.push(m);
+    await sync(backup, { log });
+    await sync(backup, { log });
+    const path = messages
+      .find((m) => m.startsWith("Local repository "))
+      .slice(17);
+    assert.equal(
+      git("-C", path, "rev-list", "--count", "backup/metadata"),
+      "1",
+    );
+    assert.match(
+      git("-C", path, "show", "backup/metadata:links.lino"),
+      /refs\/heads\/main/,
+    );
+    await sync(
+      {
+        ...config,
+        source: {
+          ...config.source,
+          git: path,
+          archiveBranch: "backup/metadata",
+        },
+        target,
+      },
+      { log },
+    );
+    assert.equal(git("-C", "two", "show-ref"), git("-C", "one", "show-ref"));
+  },
+);
