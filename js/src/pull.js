@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { Octokit } from "@octokit/rest";
+import { githubClient } from "./legacy.js";
 import fs from "fs";
 import path from "path";
 import { config } from "dotenv";
@@ -19,9 +19,7 @@ if (!GITHUB_ACCESS_TOKEN || !SOURCE_ORGANIZATION) {
 }
 
 // Initialize Octokit
-const octokit = new Octokit({
-  auth: GITHUB_ACCESS_TOKEN,
-});
+const octokit = githubClient(GITHUB_ACCESS_TOKEN);
 
 // Initialize simple-git
 const git = simpleGit();

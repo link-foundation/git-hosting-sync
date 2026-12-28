@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { quota } from "../src/quota.js";
+
+function fixture(config) {
+  let time = 1800000000000;
+  const start = time;
+  const clock = {
+    now: () => time,
+    wait: async (ms) => {
+      time += ms;
+    },
+  };
+  const calls = [];
+  const transport = async (headers) => {
+    calls.push(time - start);
+    return Response.json({}, { headers });
+  };
+  const client = () => quota(config, "https://example.org", transport, clock);
+  const call = (headers = {}, method = "GET") =>
+    client()(method, () => transport(headers));
+  return { call, calls };
+}
+test("separate clients and concurrent calls consume a shared rolling fifth", async () => {
+  for (const [dialect, count, delay] of [
+    ["github", 12, 3600000],
+    ["gitlab", 120, 60000],
+    ["forgejo", 20, 3600000],
+  ]) {
+    const { call, calls } = fixture({ dialect });
+    await Promise.all(Array.from({ length: count + 1 }, () => call()));
+    assert.equal(calls[count - 1], 0);
+    assert.equal(calls[count], delay);
+  }
+});
+test("GitHub secondary content windows apply even with a large primary limit", async () => {
+  const { call, calls } = fixture({ dialect: "github", token: true });
+  for (let i = 0; i < 101; i++) await call({}, "POST");
+  assert.equal(calls[16], 60000);
+  assert.equal(calls[100], 3600000);
+});
+test("advertised ceilings, reserve, reset times, HTTP dates and retry seconds", async () => {
+  const { call, calls } = fixture({});
+  await call({ "X-RateLimit-Limit": "10", "X-RateLimit-Reset": "1800000010" });
+  await call();
+  await call({
+    "ratelimit-limit": "100",
+    "ratelimit-remaining": "79",
+    "ratelimit-reset": "5",
+  });
+  await call({ "retry-after": "2" });
+  await call({ "retry-after": new Date(1800000020000).toUTCString() });
+  await call();
+  assert.deepEqual(calls, [0, 0, 10000, 15000, 17000, 20000]);
+});
+test("invalid and sub-request budgets fail closed", async () => {
+  for (const rateLimit of [
+    { fraction: 0 },
+    { fraction: 2 },
+    { limit: 4 },
+    { seconds: -1 },
+  ])
+    await assert.rejects(async () => fixture({ rateLimit }).call(), /limit/);
+});

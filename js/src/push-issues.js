@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { Octokit } from "@octokit/rest";
+import { githubClient } from "./legacy.js";
 import path from "path";
 import { config } from "dotenv";
 import { createCache, memoryStore } from "cache-manager";
@@ -30,9 +30,7 @@ if (!GITHUB_ACCESS_TOKEN || !SOURCE_ORGANIZATION || !TARGET_ORGANIZATION) {
 }
 
 // Initialize Octokit
-const octokit = new Octokit({
-  auth: GITHUB_ACCESS_TOKEN,
-});
+const octokit = githubClient(GITHUB_ACCESS_TOKEN);
 
 // Path to the input data directory
 const INPUT_DIR = path.join(process.cwd(), "data", SOURCE_ORGANIZATION);

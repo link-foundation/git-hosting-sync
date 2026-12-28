@@ -16,7 +16,7 @@
     "test": "node js/tests/test-lib.js && node --test --test-concurrency=1 js/tests/test-*.js",
     "check": "eslint -c js/src/scripts/eslint.config.js . --max-warnings=0 && prettier --check \"**/*.{js,mjs,cjs}\" \".github/**/*.{yml,yaml}\" && node js/src/scripts/quality.js && node js/src/scripts/release.js pack",
     "hooks": "git config core.hooksPath .githooks",
-    "test:fast": "node js/tests/test-lib.js && node --test --test-concurrency=1 js/tests/test-issue-replay.js js/tests/test-providers.js js/tests/test-reconcile.js js/tests/test-release.js js/tests/test-ci.js"
+    "test:fast": "node js/tests/test-lib.js && node --test --test-concurrency=1 js/tests/test-issue-replay.js js/tests/test-providers.js js/tests/test-reconcile.js js/tests/test-release.js js/tests/test-ci.js js/tests/test-quota.js"
   },
   "dependencies": {
     "@octokit/rest": "^21.0.1",

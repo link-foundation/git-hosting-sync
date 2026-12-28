@@ -1,8 +1,9 @@
+import { quota } from "./quota.js";
 import { digest } from "./git.js";
 import { setTimeout as sleep } from "node:timers/promises";
 
 export function client(
-  { api, tokenEnv, dialect, debug, auth },
+  { api, tokenEnv, dialect, debug, auth, rateLimit },
   transport = fetch,
 ) {
   const root = new URL(api);
@@ -16,6 +17,11 @@ export function client(
     !["localhost", "127.0.0.1", "[::1]"].includes(root.hostname)
   )
     throw Error("Use HTTPS for authenticated API requests");
+  const run = quota(
+    { dialect, token, rateLimit, debug },
+    root.origin,
+    transport,
+  );
   const headers = {
     Accept:
       dialect === "gitverse"
@@ -37,15 +43,17 @@ export function client(
       if (debug) console.error(method, url.pathname);
       let response;
       try {
-        response = await transport(url, {
-          method,
-          headers: data
-            ? { ...headers, "Content-Type": "application/json" }
-            : headers,
-          redirect: "error",
-          signal: AbortSignal.timeout(60000),
-          body: data && JSON.stringify(data),
-        });
+        response = await run(method, () =>
+          transport(url, {
+            method,
+            headers: data
+              ? { ...headers, "Content-Type": "application/json" }
+              : headers,
+            redirect: "error",
+            signal: AbortSignal.timeout(60000),
+            body: data && JSON.stringify(data),
+          }),
+        );
         if (response.ok) {
           const content = await response.text();
           return {

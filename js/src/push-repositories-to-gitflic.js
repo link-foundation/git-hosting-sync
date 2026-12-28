@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { quota } from "./quota.js";
 import axios from "axios";
 import path from "path";
 import { config } from "dotenv";
@@ -19,6 +20,7 @@ if (!GITFLIC_ACCESS_TOKEN || !SOURCE_ORGANIZATION || !TARGET_ORGANIZATION) {
 
 const GITFLIC_API_URL = "https://api.gitflic.ru";
 
+const run = quota({ dialect: "gitflic" }, GITFLIC_API_URL, fetch);
 const INPUT_DIR = path.join(process.cwd(), "data", SOURCE_ORGANIZATION);
 
 const defaultIntervalMs = 60000;
@@ -27,11 +29,13 @@ const checkRepositoryIntervalMs = 3000;
 async function repositoryExists(repositoryName) {
   const updatedName = gitFlicifyRepositoryName(repositoryName);
   try {
-    const response = await axios.get(
-      `${GITFLIC_API_URL}/project/${TARGET_ORGANIZATION}/${updatedName}`,
-      {
-        headers: { Authorization: `token ${GITFLIC_ACCESS_TOKEN}` },
-      },
+    const response = await run("GET", () =>
+      axios.get(
+        `${GITFLIC_API_URL}/project/${TARGET_ORGANIZATION}/${updatedName}`,
+        {
+          headers: { Authorization: `token ${GITFLIC_ACCESS_TOKEN}` },
+        },
+      ),
     );
     await sleep(checkRepositoryIntervalMs);
     const repository = response.data;
@@ -71,11 +75,13 @@ async function createRepository(repo) {
       console.error("Request Payload:");
       console.error(JSON.stringify(payload, null, 2));
     }
-    const response = await axios.post(`${GITFLIC_API_URL}/project`, payload, {
-      headers: {
-        Authorization: `token ${GITFLIC_ACCESS_TOKEN}`,
-      },
-    });
+    const response = await run("POST", () =>
+      axios.post(`${GITFLIC_API_URL}/project`, payload, {
+        headers: {
+          Authorization: `token ${GITFLIC_ACCESS_TOKEN}`,
+        },
+      }),
+    );
     console.log(
       `Repository ${updatedName} in organization ${TARGET_ORGANIZATION} on GitFlic is created.`,
     );

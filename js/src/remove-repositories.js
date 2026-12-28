@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { Octokit } from "@octokit/rest";
+import { githubClient } from "./legacy.js";
 import { config } from "dotenv";
 import path from "path";
 import inquirer from "inquirer";
@@ -23,9 +23,7 @@ if (!GITHUB_ACCESS_TOKEN || !SOURCE_ORGANIZATION || !TARGET_ORGANIZATION) {
 const INPUT_DIR = path.join(process.cwd(), "data", SOURCE_ORGANIZATION);
 
 // Initialize Octokit
-const octokit = new Octokit({
-  auth: GITHUB_ACCESS_TOKEN,
-});
+const octokit = githubClient(GITHUB_ACCESS_TOKEN);
 
 // // Get all repositories in the source organization
 // async function getSourceRepositories() {

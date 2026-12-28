@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { Octokit } from "@octokit/rest";
+import { githubClient } from "./legacy.js";
 import path from "path";
 import { config } from "dotenv";
 import { readJSON, sleep } from "./lib.js";
@@ -17,9 +17,7 @@ if (!GITHUB_ACCESS_TOKEN || !SOURCE_ORGANIZATION || !TARGET_ORGANIZATION) {
   process.exit(1);
 }
 
-const octokit = new Octokit({
-  auth: GITHUB_ACCESS_TOKEN,
-});
+const octokit = githubClient(GITHUB_ACCESS_TOKEN);
 
 const INPUT_DIR = path.join(process.cwd(), "data", SOURCE_ORGANIZATION);
 
