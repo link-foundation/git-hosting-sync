@@ -1,0 +1,5 @@
+✖ a workflow renamed to documentation still runs workflow and code checks (51.067667ms)
+✖ production pushes skip same-SHA greens and always audit and test (44.928751ms)
+✖ markdown-only ready checks remain cheap, shell and sample scripts are executable inputs (61.472166ms)
+✖ workflow runs on main and PRs receive no unconditional credential warnings (0.529167ms)
+✖ quality rejects inconsistent lock metadata, shell overflow and moved production files without a fragment (107.12025ms)
