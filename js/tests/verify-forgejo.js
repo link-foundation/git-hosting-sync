@@ -1,4 +1,4 @@
-// Run explicitly with FORGEJO=/path/to/forgejo node experiments/verify-forgejo.js.
+// Run explicitly with FORGEJO=/path/to/forgejo node js/tests/verify-forgejo.js.
 // A disposable SQLite instance listens only on loopback. No external account.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
-import { sync } from "../index.js";
+import { sync } from "../src/index.js";
 
 test(
   "Forgejo to Forgejo over HTTP with a private issue, native PR, replay and duplicate repair",

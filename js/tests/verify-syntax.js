@@ -8,7 +8,7 @@ execFileSync(
   process.execPath,
   [
     "--check",
-    fileURLToPath(new URL("../push-code-commits.js", import.meta.url)),
+    fileURLToPath(new URL("../src/push-code-commits.js", import.meta.url)),
   ],
   { stdio: "inherit" },
 );

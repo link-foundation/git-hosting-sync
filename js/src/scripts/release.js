@@ -86,22 +86,17 @@ export function pack(dry = true) {
   );
   if (
     tar.size > 10 * 1024 * 1024 ||
-    paths.some((p) => /(^|\/)\.env|^(data|dev|experiments|scripts)\//.test(p))
+    paths.some((p) =>
+      /(^|\/)\.env|^(data|dev|experiments|scripts|js\/tests|js\/src\/scripts)\//.test(
+        p,
+      ),
+    )
   )
     throw Error("Unsafe npm archive");
   for (const file of [
     pkg.main,
     ...Object.values(pkg.bin),
-    ...git(
-      "ls-files",
-      "-z",
-      "--",
-      "src/",
-      "examples/*.json",
-      "lib.js",
-      "pull*.js",
-      "push*.js",
-    )
+    ...git("ls-files", "-z", "--", ":(glob)js/src/*.js", "examples/*.json")
       .split("\0")
       .filter(Boolean),
   ]) {

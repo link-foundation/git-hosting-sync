@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const repositoryDir = fileURLToPath(new URL("../", import.meta.url));
+const repositoryDir = fileURLToPath(new URL("../../", import.meta.url));
 export const issueEraCommit = "a0d809747ca09bfed9a5dd0de1b919e25dad4b60";
 export const issueRepository = {
   name: "deepcase.github.io",
@@ -40,7 +40,7 @@ export function runGitFlicCLI({
 
     let entrypoint = path.join(
       repositoryDir,
-      "push-repositories-to-gitflic.js",
+      "js/src/push-repositories-to-gitflic.js",
     );
     if (scriptSource) {
       entrypoint = path.join(directory, "historical-script.mjs");
@@ -51,7 +51,7 @@ export function runGitFlicCLI({
       );
       // The historical script only uses readJSON and sleep, which are unchanged.
       fs.symlinkSync(
-        path.join(repositoryDir, "lib.js"),
+        path.join(repositoryDir, "js/src/lib.js"),
         path.join(directory, "lib.js"),
       );
     }
@@ -60,7 +60,7 @@ export function runGitFlicCLI({
       process.execPath,
       [
         "--import",
-        path.join(repositoryDir, "experiments", "gitflic-api-fixture.js"),
+        path.join(repositoryDir, "js/tests", "gitflic-api-fixture.js"),
         entrypoint,
       ],
       {

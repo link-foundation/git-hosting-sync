@@ -1,4 +1,4 @@
-import { gitFlicifyRepositoryName } from "../lib.js";
+import { gitFlicifyRepositoryName } from "./lib.js";
 import { client } from "./http.js";
 import { azure } from "./azure.js";
 import { radicle } from "./radicle.js";

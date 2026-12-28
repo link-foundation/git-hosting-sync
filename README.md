@@ -11,7 +11,7 @@ npm install --global git-hosting-sync || npm install --global github:link-founda
 git-hosting-sync --help
 ```
 
-From a checkout, use `npm ci` and replace `git-hosting-sync` with `node cli.js`.
+From a checkout, use `npm ci` and replace `git-hosting-sync` with `node js/src/cli.js`.
 
 ## Synchronization
 
@@ -110,33 +110,33 @@ TARGET_ORGANIZATION=link-foundation
 2. Download data from source organization
 
 ```bash
-node pull.js
+node js/src/pull.js
 ```
 
 3. Upload data to target organization
 
 ```bash
-node push.js
+node js/src/push.js
 ```
 
 ## Push repositories
 
 ```bash
-node push-repositories.js 2>&1 | tee push-repositories.log.txt
+node js/src/push-repositories.js 2>&1 | tee push-repositories.log.txt
 ```
 
 ```bash
-node push-repositories.js > >(tee -a push-repositories.stdout.log.txt) 2> >(tee -a push-repositories.stderr.log.txt >&2)
+node js/src/push-repositories.js > >(tee -a push-repositories.stdout.log.txt) 2> >(tee -a push-repositories.stderr.log.txt >&2)
 ```
 
 ## Push repositories to GitFlic
 
 ```bash
-node push-repositories-to-gitflic.js 2>&1 | tee push-repositories-to-gitflic.log.txt
+node js/src/push-repositories-to-gitflic.js 2>&1 | tee push-repositories-to-gitflic.log.txt
 ```
 
 ```bash
-node push-repositories-to-gitflic.js > >(tee -a push-repositories-to-gitflic.stdout.log.txt) 2> >(tee -a push-repositories-to-gitflic.stderr.log.txt >&2)
+node js/src/push-repositories-to-gitflic.js > >(tee -a push-repositories-to-gitflic.stdout.log.txt) 2> >(tee -a push-repositories-to-gitflic.stderr.log.txt >&2)
 ```
 
 GitFlic names replace unsupported characters, including dots, with hyphens.
@@ -148,7 +148,7 @@ API failures report the response status and body. To also log creation payloads
 without authentication headers, enable verbose diagnostics:
 
 ```bash
-GITFLIC_DEBUG=1 node push-repositories-to-gitflic.js
+GITFLIC_DEBUG=1 node js/src/push-repositories-to-gitflic.js
 ```
 
 Verbose payload logging is disabled by default.
@@ -158,10 +158,10 @@ Verbose payload logging is disabled by default.
 ```bash
 npm ci
 npm test
-node experiments/verify-issue-5.js
+node js/tests/verify-issue-5.js
 ```
 
-For an optional native round trip, run `FORGEJO=/path/to/forgejo node --test experiments/verify-forgejo.js` as a non-root user with a SQLite-enabled binary. It starts a disposable loopback instance, checks PR and issue writes, replay and duplicate repair, then shuts down.
+For an optional native round trip, run `FORGEJO=/path/to/forgejo node --test js/tests/verify-forgejo.js` as a non-root user with a SQLite-enabled binary. It starts a disposable loopback instance, checks PR and issue writes, replay and duplicate repair, then shuts down.
 
 The tests run the real GitFlic creation CLI against an offline Axios fixture;
 they use no real credentials and make no remote changes. Full Git history is
@@ -175,27 +175,27 @@ stand in for GitHub and GitFlic. See the
 [issue #1 investigation](experiments/issue-1-investigation.md).
 The issue #2 tests also reproduce rejected pushes and verify branch history
 preservation, conflict handling, and subsequent migrations. Run them separately
-with `node --test experiments/test-push-fix.js`; see the
+with `node --test js/tests/test-push-fix.js`; see the
 [issue #2 investigation](experiments/issue-2-investigation.md).
 
 ## Push issues
 
 ```bash
-node push-issues.js 2>&1 | tee push-issues.log.txt
+node js/src/push-issues.js 2>&1 | tee push-issues.log.txt
 ```
 
 ```bash
-node push-issues.js > >(tee -a push-issues.stdout.log.txt) 2> >(tee -a push-issues.stderr.log.txt >&2)
+node js/src/push-issues.js > >(tee -a push-issues.stdout.log.txt) 2> >(tee -a push-issues.stderr.log.txt >&2)
 ```
 
 ## Push code commits
 
 ```bash
-node push-code-commits.js 2>&1 | tee push-code-commits.log.txt
+node js/src/push-code-commits.js 2>&1 | tee push-code-commits.log.txt
 ```
 
 ```bash
-node push-code-commits.js > >(tee -a push-code-commits.stdout.log.txt) 2> >(tee -a push-code-commits.stderr.log.txt >&2)
+node js/src/push-code-commits.js > >(tee -a push-code-commits.stdout.log.txt) 2> >(tee -a push-code-commits.stderr.log.txt >&2)
 ```
 
 Empty source repositories have no commits to push, so they are reported as
@@ -220,7 +220,7 @@ commands use `SOURCE_PULL_STRATEGY` from the environment or `.env`.
 For a migration clone that should match the source on divergence, run
 
 ```bash
-SOURCE_PULL_STRATEGY=stash-reset node push-code-commits.js
+SOURCE_PULL_STRATEGY=stash-reset node js/src/push-code-commits.js
 ```
 
 This option runs `git stash push --all`, including untracked and ignored
@@ -246,16 +246,16 @@ To trace Git commands and output, enable simple-git's existing diagnostics
 (disabled by default):
 
 ```bash
-DEBUG=simple-git:task:*,simple-git:output:* node push-code-commits.js
+DEBUG=simple-git:task:*,simple-git:output:* node js/src/push-code-commits.js
 ```
 
 ## Push code commits to GitFlic
 
 ```bash
-node push-code-commits-to-gitflic.js 2>&1 | tee push-code-commits-to-gitflic.log.txt
+node js/src/push-code-commits-to-gitflic.js 2>&1 | tee push-code-commits-to-gitflic.log.txt
 ```
 
 ```bash
-node push-code-commits-to-gitflic.js > >(tee -a push-code-commits-to-gitflic.stdout.log.txt) 2> >(tee -a push-code-commits-to-gitflic.stderr.log.txt >&2)
+node js/src/push-code-commits-to-gitflic.js > >(tee -a push-code-commits-to-gitflic.stdout.log.txt) 2> >(tee -a push-code-commits-to-gitflic.stderr.log.txt >&2)
 ```
 

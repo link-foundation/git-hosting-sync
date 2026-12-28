@@ -5,7 +5,7 @@ import {
   changes,
   preflight,
   validateArtifacts,
-} from "../scripts/release.js";
+} from "../src/scripts/release.js";
 import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 

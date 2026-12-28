@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import test from "node:test";
-import { sync, watch } from "../index.js";
+import { sync, watch } from "../src/index.js";
 
 function setup(t) {
   const root = mkdtempSync(join(tmpdir(), "sync-"));
@@ -45,9 +45,13 @@ test(
     const path = join(root, "sync.json");
     writeFileSync(path, JSON.stringify(config));
     const run = (...args) =>
-      execFileSync(process.execPath, ["cli.js", "--config", path, ...args], {
-        encoding: "utf8",
-      });
+      execFileSync(
+        process.execPath,
+        ["js/src/cli.js", "--config", path, ...args],
+        {
+          encoding: "utf8",
+        },
+      );
     assert.match(run("--dry-run"), /1 ref changes/);
     assert.equal(git("-C", "two", "for-each-ref"), "");
     assert.match(run(), /1 ref changes/);

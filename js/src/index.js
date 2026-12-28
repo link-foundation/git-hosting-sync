@@ -8,11 +8,11 @@ import {
 } from "node:fs";
 import { resolve, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { endpoint, isPrivate, validPart } from "./src/providers.js";
-import { digest, mirror, prepareMirror, readArchive } from "./src/git.js";
-import { reconcile } from "./src/reconcile.js";
+import { endpoint, isPrivate, validPart } from "./providers.js";
+import { digest, mirror, prepareMirror, readArchive } from "./git.js";
+import { reconcile } from "./reconcile.js";
 
-export { providers } from "./src/providers.js";
+export { providers } from "./providers.js";
 export { mirror, reconcile };
 
 function mappings(names, from, to, config) {

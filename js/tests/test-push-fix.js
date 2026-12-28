@@ -8,7 +8,7 @@ import { runPushCodeCLI } from "./git-push-test-helper.js";
 
 const name = "boilerplate";
 const branch = "#16";
-const moduleURL = new URL("../push-code-commits.js", import.meta.url).href;
+const moduleURL = new URL("../src/push-code-commits.js", import.meta.url).href;
 const previousDraft = execFileSync(
   "git",
   ["show", "ebfbde87f78bdfc1690d41579c59dfd7e36aca0d:push-code-commits.js"],

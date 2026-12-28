@@ -70,7 +70,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: node scripts/release.js preflight
+      - run: node js/src/scripts/release.js preflight
 
   fast:
     name: fast
@@ -155,13 +155,13 @@ jobs:
           trap-caching: false
           config: |
             paths-ignore:
-              - experiments
+              - js/tests
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           upload: never
           output: codeql-results
       - name: Verify local SARIF even on forks
-        run: node scripts/security.js codeql-results
+        run: node js/src/scripts/security.js codeql-results
 
   full:
     needs: [detect, fast]
@@ -192,7 +192,7 @@ jobs:
           archive=$(npm pack --ignore-scripts --silent)
           mkdir node_modules/git-hosting-sync
           tar -xzf "$archive" --strip-components=1 -C node_modules/git-hosting-sync
-          ln -s ../git-hosting-sync/cli.js node_modules/.bin/git-hosting-sync
+          ln -s ../git-hosting-sync/js/src/cli.js node_modules/.bin/git-hosting-sync
           node_modules/.bin/git-hosting-sync --help
           node --input-type=module -e 'import { sync } from "git-hosting-sync"; if(typeof sync !== "function") process.exit(1)'
 
@@ -225,7 +225,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh auth setup-git
-          node scripts/release.js publish
+          node js/src/scripts/release.js publish
 
   status:
     name: Pipeline status
@@ -242,4 +242,4 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
           PUBLISH: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish) }}
           ACTION: ${{ github.event.action }}
-        run: node scripts/status.js
+        run: node js/src/scripts/status.js

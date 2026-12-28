@@ -33,7 +33,7 @@ Run `node --test experiments/test-issue-replay.js` with the original push-issues
 
 ## Provider evidence
 
-Observations from 2026-12-23. Anonymous probes were read-only and intentionally small. [The sample command](../../../../../../experiments/sample-public-hosts.js) reduces each collection to at most one row per query. Run `node experiments/sample-public-hosts.js gitlab forgejo gitea gitee bitbucket radicle-http` for current results. The separate [GitHub sample](github-backup.json) used the complete CLI against this project and a private local bare target with an archive branch. The counts omit user text, credentials and response bodies.
+Observations from 2026-12-23. Anonymous probes were read-only and intentionally small. [The sample command](../../../../../../js/tests/sample-public-hosts.js) reduces each collection to at most one row per query. Run `node js/tests/sample-public-hosts.js gitlab forgejo gitea gitee bitbucket radicle-http` for current results. The separate [GitHub sample](github-backup.json) used the complete CLI against this project and a private local bare target with an archive branch. The counts omit user text, credentials and response bodies.
 
 | Family | Protocol evidence and observed result | Coverage boundary |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ The issue does not define a finite provider list. This matrix records actual pro
 
 ## CI and release review
 
-Compared the [linked guide at the investigated revision](https://github.com/link-assistant/hive-mind/blob/330affb1c6dc857d154c8e79a03ba481f2968b13/docs/CI-CD-BEST-PRACTICES.md) and [JavaScript template](https://github.com/link-foundation/js-ai-driven-development-pipeline-template) against the original single test workflow. A single npm package can use a small changeset reader without workspace orchestration. The [workflow](../../../../../../.github/workflows/test.yml), [quality checks](../../../../../../scripts/quality.js) and [release script](../../../../../../scripts/release.js) apply these principles.
+Compared the [linked guide at the investigated revision](https://github.com/link-assistant/hive-mind/blob/330affb1c6dc857d154c8e79a03ba481f2968b13/docs/CI-CD-BEST-PRACTICES.md) and [JavaScript template](https://github.com/link-foundation/js-ai-driven-development-pipeline-template) against the original single test workflow. A single npm package can use a small changeset reader without workspace orchestration. The [workflow](../../../../../../.github/workflows/test.yml), [quality checks](../../../../../../js/src/scripts/quality.js) and [release script](../../../../../../js/src/scripts/release.js) apply these principles.
 
 | Guide sections | Implementation and evidence |
 | --- | --- |

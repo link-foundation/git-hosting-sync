@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const repositoryDir = fileURLToPath(new URL("../", import.meta.url));
+const repositoryDir = fileURLToPath(new URL("../../", import.meta.url));
 // Last commit before the issue #1 fix: the empty repository push still aborts there.
 export const preFixCommit = "3ada3b6167a048a5bba4312cc51eb5d337505503";
 
@@ -91,7 +91,7 @@ export function runPushCodeCLI({
     const context = { directory, git, source, targets, dataDir, env };
     setup(context);
 
-    let entrypoint = path.join(repositoryDir, script);
+    let entrypoint = path.join(repositoryDir, "js/src", script);
     if (scriptSource) {
       entrypoint = path.join(directory, "historical-script.mjs");
       // simple-git v4 exposes the same factory as a named export.
@@ -107,7 +107,7 @@ export function runPushCodeCLI({
         path.join(directory, "node_modules"),
       );
       fs.symlinkSync(
-        path.join(repositoryDir, "lib.js"),
+        path.join(repositoryDir, "js/src/lib.js"),
         path.join(directory, "lib.js"),
       );
     }
@@ -115,10 +115,10 @@ export function runPushCodeCLI({
       process.execPath,
       [
         "--import",
-        path.join(repositoryDir, "experiments", "fast-timers-fixture.js"),
+        path.join(repositoryDir, "js/tests", "fast-timers-fixture.js"),
         ...imports.flatMap((fixture) => [
           "--import",
-          path.join(repositoryDir, "experiments", fixture),
+          path.join(repositoryDir, "js/tests", fixture),
         ]),
         entrypoint,
       ],

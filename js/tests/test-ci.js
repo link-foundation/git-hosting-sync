@@ -103,8 +103,8 @@ test("markdown-only ready checks remain cheap, shell and sample scripts are exec
   );
   commit();
   assert.equal(detect().code, "false");
-  mkdirSync(join(cwd, "experiments"));
-  write("experiments/sample-test.js", "bad syntax");
+  mkdirSync(join(cwd, "js/tests"), { recursive: true });
+  write("js/tests/sample-test.js", "bad syntax");
   commit();
   assert.equal(detect().code, "true");
   write("check.sh", "exit 1");
@@ -135,7 +135,7 @@ test("quality rejects inconsistent lock metadata, shell overflow and moved produ
   const { cwd, write, commit, git } = repository(t);
   git("rm", "-q", ".github/workflows/old.yml");
   for (const path of [
-    "scripts",
+    "js/src/scripts",
     "package.json",
     "package-lock.json",
     "CHANGELOG.md",
@@ -148,7 +148,7 @@ test("quality rejects inconsistent lock metadata, shell overflow and moved produ
   symlinkSync(resolve("node_modules"), join(cwd, "node_modules"), "dir");
   const base = commit();
   const quality = () =>
-    spawnSync(process.execPath, ["scripts/quality.js"], {
+    spawnSync(process.execPath, ["js/src/scripts/quality.js"], {
       cwd,
       env: {
         ...process.env,
@@ -173,8 +173,8 @@ test("quality rejects inconsistent lock metadata, shell overflow and moved produ
   assert.match(quality().stderr, /Add a new .changeset/);
 });
 
-import { verify } from "../scripts/status.js";
-import { verifyReport } from "../scripts/security.js";
+import { verify } from "../src/scripts/status.js";
+import { verifyReport } from "../src/scripts/security.js";
 test("pipeline status covers every job and rejects unexplained skips, failures and cancellations", () => {
   const jobs = workflow.jobs;
   const names = Object.keys(jobs).filter((name) => name !== "status");
@@ -238,13 +238,14 @@ test(
     const { cwd, git, write, commit } = repository(t);
     write(".gitignore", "*.tgz\n");
     for (const path of [
-      "scripts",
+      "js/src/scripts",
       "package.json",
       "package-lock.json",
       "CHANGELOG.md",
     ])
       cpSync(path, join(cwd, path), { recursive: true });
     const pkg = JSON.parse(readFileSync("package.json"));
+    write(pkg.main, "export default 0;");
     for (const path of Object.values(pkg.bin))
       write(path, "#!/usr/bin/env node\n");
     mkdirSync(join(cwd, ".changeset"));
@@ -277,7 +278,7 @@ esac
         process.execPath,
         [
           "--import",
-          resolve("experiments/release-fixture.js"),
+          resolve("js/tests/release-fixture.js"),
           ...command,
           ...args,
         ],
@@ -298,7 +299,7 @@ esac
         },
       );
     const publish = () => {
-      const result = run(["scripts/release.js", "publish"]);
+      const result = run(["js/src/scripts/release.js", "publish"]);
       assert.equal(result.status, 0, result.stderr);
     };
     publish();
@@ -325,7 +326,7 @@ esac
       [
         "--input-type=module",
         "-e",
-        'import {verifyMetadata} from "./scripts/release.js";verifyMetadata(process.argv[1],"HEAD")',
+        'import {verifyMetadata} from "./js/src/scripts/release.js";verifyMetadata(process.argv[1],"HEAD")',
       ],
       [start],
     );

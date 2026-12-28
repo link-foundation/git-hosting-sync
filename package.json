@@ -2,21 +2,21 @@
   "name": "git-hosting-sync",
   "version": "0.1.1",
   "description": "Back up and synchronize Git repositories, issues and pull requests across hosting providers",
-  "main": "index.js",
+  "main": "js/src/index.js",
   "type": "module",
   "bin": {
-    "git-hosting-sync": "cli.js",
-    "gh-org-pull": "pull.js",
-    "gh-org-push": "push.js",
-    "gh-org-push-repos": "push-repositories.js",
-    "gh-org-rm-repos": "remove-repositories.js"
+    "git-hosting-sync": "js/src/cli.js",
+    "gh-org-pull": "js/src/pull.js",
+    "gh-org-push": "js/src/push.js",
+    "gh-org-push-repos": "js/src/push-repositories.js",
+    "gh-org-rm-repos": "js/src/remove-repositories.js"
   },
   "scripts": {
-    "start": "node cli.js",
-    "test": "node test-lib.js && node --test --test-concurrency=1 experiments/test-*.js",
-    "check": "eslint . --max-warnings=0 && prettier --check \"**/*.{js,mjs,cjs}\" \".github/**/*.{yml,yaml}\" && node scripts/quality.js && node scripts/release.js pack",
+    "start": "node js/src/cli.js",
+    "test": "node js/tests/test-lib.js && node --test --test-concurrency=1 js/tests/test-*.js",
+    "check": "eslint -c js/src/scripts/eslint.config.js . --max-warnings=0 && prettier --check \"**/*.{js,mjs,cjs}\" \".github/**/*.{yml,yaml}\" && node js/src/scripts/quality.js && node js/src/scripts/release.js pack",
     "hooks": "git config core.hooksPath .githooks",
-    "test:fast": "node test-lib.js && node --test --test-concurrency=1 experiments/test-issue-replay.js experiments/test-providers.js experiments/test-reconcile.js experiments/test-release.js experiments/test-ci.js"
+    "test:fast": "node js/tests/test-lib.js && node --test --test-concurrency=1 js/tests/test-issue-replay.js js/tests/test-providers.js js/tests/test-reconcile.js js/tests/test-release.js js/tests/test-ci.js"
   },
   "dependencies": {
     "@octokit/rest": "^21.0.1",
@@ -24,6 +24,7 @@
     "cache-manager": "^5.7.5",
     "dotenv": "^16.4.5",
     "inquirer": "^12.11.1",
+    "lino-objects-codec": "^1.3.3",
     "simple-git": "^4.3.0"
   },
   "devDependencies": {
@@ -46,13 +47,7 @@
     "node": ">=22.13.0"
   },
   "files": [
-    "src/",
-    "index.js",
-    "cli.js",
-    "lib.js",
-    "pull*.js",
-    "push*.js",
-    "remove-repositories.js",
+    "js/src/*.js",
     "examples/*.json"
   ],
   "publishConfig": {

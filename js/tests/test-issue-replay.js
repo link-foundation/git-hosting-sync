@@ -7,7 +7,7 @@ Object.assign(process.env, {
   GITHUB_ACCESS_TOKEN: "fixture",
 });
 const { createIssues, makeBodyWithSourceLink } =
-  await import("../push-issues.js");
+  await import("../src/push-issues.js");
 
 test("replaying a closed or repeated source issue never creates a second copy", async (t) => {
   const closed = {

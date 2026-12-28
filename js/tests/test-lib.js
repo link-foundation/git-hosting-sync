@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { gitFlicifyRepositoryName } from "./lib.js";
+import { gitFlicifyRepositoryName } from "../src/lib.js";
 
 // Test suite for lib.js functions
 function runTests() {

@@ -110,7 +110,7 @@ if (process.env.GITHUB_EVENT_NAME === "pull_request") {
     changed.some(
       (p) =>
         !p.endsWith(".md") &&
-        /^(?:src\/|scripts\/|\.github\/workflows\/|\.githooks\/|examples\/.*\.json$|[^/]+\.[cm]?js$|package(-lock)?\.json$|yarn\.lock$)/.test(
+        /^(?:js\/src\/|scripts\/|\.github\/workflows\/|\.githooks\/|examples\/.*\.json$|[^/]+\.[cm]?js$|package(-lock)?\.json$|yarn\.lock$)/.test(
           p,
         ),
     )
