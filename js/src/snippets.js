@@ -1,4 +1,5 @@
-import { digest } from "./git.js";
+import { join } from "node:path";
+import { digest, initializeBackup, mirror } from "./git.js";
 const enc = encodeURIComponent;
 
 function routes(api) {
@@ -7,6 +8,19 @@ function routes(api) {
   if (api.dialect === "gitlab")
     return { base: api.base + "/snippets", notes: "/notes", gh: false };
   throw Error("Gists require GitHub or GitLab snippets");
+}
+
+function contents(bytes) {
+  try {
+    const content = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(bytes);
+    if (!content.includes("\0")) return { content };
+  } catch {
+    // Binary data remains available for backup even on text-only targets.
+  }
+  return { content: Buffer.from(bytes).toString("base64"), encoding: "base64" };
 }
 
 async function detail(api, id) {
@@ -18,7 +32,7 @@ async function detail(api, id) {
   if (gh) {
     if (row.truncated) throw Error("Gist file inventory truncated: " + id);
     for (const file of Object.values(row.files)) {
-      let content = file.content;
+      const { content, encoding } = file;
       if (file.truncated) {
         // Never forward an API credential to an asset host.
         const url = new URL(file.raw_url);
@@ -31,22 +45,36 @@ async function detail(api, id) {
         const response = await api.http.download(url);
         if (!response.ok)
           throw Error("Gist file returned HTTP " + response.status);
-        content = await response.text();
+        files.push({
+          name: file.filename,
+          ...contents(await response.arrayBuffer()),
+        });
+        continue;
       }
-      if (typeof content !== "string" || file.encoding === "base64")
+      if (
+        typeof content !== "string" ||
+        (encoding && !["utf-8", "base64"].includes(encoding))
+      )
         throw Error("Unsupported gist file encoding");
-      files.push({ name: file.filename, content });
+      files.push({ name: file.filename, content, encoding });
     }
   } else {
+    const fileContents = async (path) =>
+      api.http.bytes
+        ? contents(await api.http.bytes(path))
+        : { content: await raw(path) };
     for (const file of row.files ?? []) {
       const name = file.path ?? file.file_path;
       files.push({
         name,
-        content: await raw(path + "/files/HEAD/" + enc(name) + "/raw"),
+        ...(await fileContents(path + "/files/HEAD/" + enc(name) + "/raw")),
       });
     }
     if (!files.length && row.file_name)
-      files.push({ name: row.file_name, content: await raw(path + "/raw") });
+      files.push({
+        name: row.file_name,
+        ...(await fileContents(path + "/raw")),
+      });
   }
   if (!files.length) throw Error("Incomplete snippet " + id);
   return {
@@ -75,6 +103,41 @@ export async function readSnippets(api) {
   const results = [];
   for (const row of await list(path)) results.push(await detail(api, row.id));
   return results;
+}
+
+// Use the separate Git remote for revision history and binary contents.
+// Reject absolute paths, remote helpers and unexpected origins from the API.
+export function backupSnippetHistory(api, snippets, dir, dryRun) {
+  for (const item of snippets) {
+    const source = item.raw.git_pull_url ?? item.raw.http_url_to_repo;
+    if (!source) continue;
+    const url = new URL(source);
+    const expected =
+      api.dialect === "github" && api.origin === "https://api.github.com"
+        ? "https://gist.github.com"
+        : api.origin;
+    if (
+      url.origin !== expected ||
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      !url.pathname.endsWith("/" + item.id + ".git")
+    )
+      throw Error("Untrusted snippet repository");
+    const name = digest([api.origin, item.id]);
+    item.history = "snippets/" + name + ".git";
+    const target = join(dir, item.history);
+    initializeBackup(target);
+    mirror({
+      source: url.href,
+      target,
+      dir: join(dir, "snippets", name + ".cache"),
+      exact: true,
+      dryRun,
+    });
+  }
 }
 
 const fingerprint = (row) =>
@@ -110,6 +173,12 @@ export async function copySnippets(api, data, { ledger, save, dryRun, log }) {
     data.resources.snippets.some((s) => !s.public)
   )
     throw Error("A secret gist cannot enforce GitLab private snippet access");
+  if (
+    data.resources.snippets.some((s) =>
+      s.files.some((f) => f.encoding === "base64"),
+    )
+  )
+    throw Error("Binary snippets require Git restoration");
   const inventory = await list(base);
   for (const source of data.resources.snippets) {
     const key = digest([

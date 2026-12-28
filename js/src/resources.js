@@ -2,7 +2,11 @@ import { readDiscussions, linkTasks } from "./tasks.js";
 import { join } from "node:path";
 import { protections, settings } from "./settings.js";
 import { projects, copyProjects } from "./projects.js";
-import { readSnippets, copySnippets } from "./snippets.js";
+import {
+  readSnippets,
+  copySnippets,
+  backupSnippetHistory,
+} from "./snippets.js";
 import { mirror, initializeBackup, digest } from "./git.js";
 import { attachments } from "./assets.js";
 
@@ -38,6 +42,8 @@ export async function collectResources(api, data, config, dir) {
         (dialect === "gitlab" && data.repo.snippets_enabled !== false)))
   ) {
     resources.snippets = await readSnippets(api);
+    if (config.backup)
+      backupSnippetHistory(api, resources.snippets, dir, config.dryRun);
     if (dialect === "github")
       resources.snippetOwner = ["github", owner, api.origin];
   }

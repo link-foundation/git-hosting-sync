@@ -17,7 +17,14 @@ import {
 import { resolve, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { endpoint, isPrivate, validPart } from "./providers.js";
-import { initializeBackup, digest, prepareMirror, readArchive } from "./git.js";
+import { readSnippets, backupSnippetHistory } from "./snippets.js";
+import {
+  initializeBackup,
+  digest,
+  prepareMirror,
+  readArchive,
+  snapshot,
+} from "./git.js";
 import { applySettings } from "./settings.js";
 import { reconcile } from "./reconcile.js";
 
@@ -260,19 +267,54 @@ export async function sync(config, { transport, log = console.log } = {}) {
       "radicle-httpd is read-only. Use a radicle remote helper and archiveBranch as target",
     );
   const plans = mappings(await from.discover(), from, to, config);
-  if (!plans.length) throw Error("No source repositories discovered");
   const failures = [];
-  for (const plan of plans) {
-    const root = resolve(config.directory ?? "data/git-hosting-sync");
+  const root = resolve(config.directory ?? "data/git-hosting-sync");
+  async function locked(target, run) {
     mkdirSync(root, { recursive: true, mode: 0o700 });
-    const lock = join(root, digest(plan.target) + ".lock");
+    const lock = join(root, digest(target) + ".lock");
+    mkdirSync(lock);
     try {
-      mkdirSync(lock);
-      try {
-        await once(config, from, to, plan, log);
-      } finally {
-        rmSync(lock, { recursive: true });
-      }
+      await run();
+    } finally {
+      rmSync(lock, { recursive: true });
+    }
+  }
+  // Gists belong to a user, even if the account has no repositories.
+  const account =
+    config.backup &&
+    config.snippets !== false &&
+    from.dialect === "github" &&
+    config.source.kind === "user" &&
+    !config.source.snapshot &&
+    !config.source.archiveBranch &&
+    config.source.metadata !== false &&
+    from.resources("gists");
+  if (account) {
+    config = { ...config, snippets: false };
+    const snippetOwner = ["github", account.owner, account.origin];
+    const dir = join(root, "accounts", digest(snippetOwner) + ".git");
+    try {
+      await locked(dir, async () => {
+        const snippets = await readSnippets(account);
+        initializeBackup(dir);
+        backupSnippetHistory(account, snippets, dir, config.dryRun);
+        snapshot(dir, {
+          sourceId: account.origin + "/users/" + account.owner,
+          repo: { private: true },
+          records: [],
+          resources: { provider: "github", snippetOwner, snippets },
+        });
+        log("Local gist archive " + dir);
+      });
+    } catch (error) {
+      failures.push("gists: " + error.message);
+    }
+  }
+  if (!account && !plans.length)
+    throw Error("No source repositories discovered");
+  for (const plan of plans) {
+    try {
+      await locked(plan.target, () => once(config, from, to, plan, log));
     } catch (error) {
       failures.push(`${plan.name}: ${error.message}`);
     }

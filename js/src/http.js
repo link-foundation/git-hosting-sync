@@ -82,6 +82,7 @@ export function client(
           });
         });
         if (response.ok) {
+          if (raw === "bytes") return { data: await response.arrayBuffer() };
           const content = await response.text();
           return {
             data: raw ? content : content ? JSON.parse(content) : null,
@@ -220,6 +221,8 @@ export function client(
   return {
     list,
     download,
+    bytes: async (path) =>
+      (await request(path, "GET", undefined, "bytes")).data,
     raw: async (path) => (await request(path, "GET", undefined, true)).data,
     call: async (...args) => (await request(...args)).data,
   };

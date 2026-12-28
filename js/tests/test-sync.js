@@ -349,3 +349,75 @@ test(
     await assert.rejects(sync(config, quiet), /overlap/);
   },
 );
+
+test(
+  "an account with no repositories retains gist history, binary contents and replies on replay",
+  { timeout: 10000 },
+  async (t) => {
+    const {
+      root,
+      git,
+      config: { directory },
+    } = setup(t);
+    git("clone", "-q", "--bare", "one", "123.git");
+    const env = {
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "url.file://" + root + "/.insteadOf",
+      GIT_CONFIG_VALUE_0: "https://gist.github.com/",
+    };
+    for (const [key, value] of Object.entries(env)) {
+      const old = process.env[key];
+      process.env[key] = value;
+      t.after(() => {
+        if (old == null) delete process.env[key];
+        else process.env[key] = old;
+      });
+    }
+    const config = {
+      backup: true,
+      source: { provider: "github", kind: "user", owner: "dev" },
+      directory,
+    };
+    let archive,
+      origin = "https://gist.github.com";
+    const options = {
+      log: (line) => {
+        archive = line.replace("Local gist archive ", "");
+      },
+      transport: async (url) =>
+        Response.json(
+          {
+            "/users/dev/repos": [],
+            "/users/dev/gists": [{ id: "123" }],
+            "/gists/123": {
+              git_pull_url: origin + "/123.git",
+              files: {
+                x: { filename: "x", content: "AP8=", encoding: "base64" },
+              },
+            },
+            "/gists/123/comments": [{ id: 3, body: "test" }],
+          }[url.pathname],
+        ),
+    };
+    await sync(config, options);
+    await sync(config, options);
+    const ref = "refs/git-hosting-sync/archive";
+    assert.equal(git("-C", archive, "rev-list", "--count", ref), "1");
+    const data = JSON.parse(git("-C", archive, "show", ref + ":snapshot.json"));
+    const [gist] = data.resources.snippets;
+    assert.equal(gist.comments[0].body, "test");
+    assert.equal(gist.files[0].encoding, "base64");
+    assert.equal(
+      git("-C", join(archive, gist.history), "rev-parse", "main"),
+      git("-C", "one", "rev-parse", "main"),
+    );
+    origin = "https://unexpected.example";
+    await assert.rejects(
+      sync(config, {
+        ...options,
+        transport: (...args) => options.transport(...args),
+      }),
+      /Untrusted snippet/,
+    );
+  },
+);
