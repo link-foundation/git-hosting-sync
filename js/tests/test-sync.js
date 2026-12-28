@@ -299,6 +299,7 @@ test(
     const { config, git } = setup(t);
     const { target, ...backup } = config;
     backup.backup = true;
+    backup.lfs = false;
     const messages = [];
     const log = (m) => messages.push(m);
     await sync(backup, { log });

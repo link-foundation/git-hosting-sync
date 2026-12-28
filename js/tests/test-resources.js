@@ -293,3 +293,29 @@ test("GitHub discussions preserve answer and reply relationships", async () => {
   assert.equal(thread.comments[0].raw.isAnswer, true);
   assert.equal(thread.comments[1].parent, "comments");
 });
+test("same-account mirroring cannot recursively copy its own gists or expose private snippets", async () => {
+  const api = {
+    dialect: "github",
+    user: true,
+    owner: "Alice",
+    origin: "https://api.github.com",
+    http: {
+      call: async (path) => {
+        assert.equal(path, "/user");
+        return { login: "alice" };
+      },
+    },
+  };
+  const resources = {
+    provider: "github",
+    snippetOwner: ["github", "alice", api.origin],
+    snippets: [{ public: false }],
+  };
+  await copySnippets(api, { resources }, context());
+  delete resources.snippetOwner;
+  resources.provider = "gitlab";
+  await assert.rejects(
+    copySnippets(api, { resources }, context()),
+    /secret gist/,
+  );
+});

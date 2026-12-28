@@ -18,6 +18,7 @@ import { resolve, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { endpoint, isPrivate, validPart } from "./providers.js";
 import { initializeBackup, digest, prepareMirror, readArchive } from "./git.js";
+import { applySettings } from "./settings.js";
 import { reconcile } from "./reconcile.js";
 
 function mappings(names, from, to, config) {
@@ -172,6 +173,8 @@ async function once(config, from, to, plan, log) {
   git.prune();
   log(`${name} → ${dest}: ${git.changes.length} ref changes (backup ${dir})`);
   if (config.backup) log("Local repository " + target);
+  const resources = to.resources?.(dest);
+  if (resources) await applySettings(resources, targetRepo, data, config, log);
   syncWiki(config, plan, data.repo, dir, log);
   const api = to.tracker(dest, targetRepo);
   if (!api) return;
@@ -206,7 +209,7 @@ async function once(config, from, to, plan, log) {
           persist,
         })
       : [];
-  await applyResources(to.resources?.(dest), targetRepo, data, config, context);
+  await applyResources(resources, targetRepo, data, config, context);
   for (const action of actions) log(`${dest}: ${action}`);
 }
 
@@ -234,6 +237,7 @@ export async function sync(config, { transport, log = console.log } = {}) {
     config = {
       ...config,
       exact: true,
+      lfs: config.lfs ?? true,
       archiveBranch: config.archiveBranch ?? "backup/metadata",
       target: { provider: "git", kind: "user", owner: "backup" },
     };

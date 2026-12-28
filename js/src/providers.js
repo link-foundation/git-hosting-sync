@@ -255,6 +255,7 @@ export function endpoint(config, transport) {
             owner,
             user,
             authenticated: !!config.tokenEnv,
+            origin: new URL(api).origin,
             graphql: config.graphql ?? "/graphql",
             name,
           }
@@ -301,6 +302,7 @@ export function endpoint(config, transport) {
 }
 
 export function isPrivate(repo) {
+  if (repo.visibility === "internal") return true;
   return (
     repo.private ??
     repo.is_private ??

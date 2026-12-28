@@ -95,6 +95,21 @@ export async function copySnippets(api, data, { ledger, save, dryRun, log }) {
       (await call("/user")).login.toLowerCase() !== api.owner.toLowerCase())
   )
     throw Error("Gist target must be the authenticated user");
+  const [, owner, origin] = data.resources.snippetOwner ?? [];
+  if (
+    gh &&
+    origin === api.origin &&
+    owner?.toLowerCase() === api.owner.toLowerCase()
+  ) {
+    log("preserve gists already owned by the destination account");
+    return;
+  }
+  if (
+    gh &&
+    data.resources.provider === "gitlab" &&
+    data.resources.snippets.some((s) => !s.public)
+  )
+    throw Error("A secret gist cannot enforce GitLab private snippet access");
   const inventory = await list(base);
   for (const source of data.resources.snippets) {
     const key = digest([

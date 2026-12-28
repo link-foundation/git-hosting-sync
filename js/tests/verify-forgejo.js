@@ -193,6 +193,7 @@ LEVEL = Error
       owner,
       kind: "user",
       tokenEnv: "LOCAL_FORGE_TOKEN",
+      rateLimit: { limit: 5000, seconds: 60 }, // Isolated loopback fixture.
     };
     const config = {
       source: { ...base, repo: "source" },

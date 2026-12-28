@@ -1,6 +1,6 @@
 import { readDiscussions, linkTasks } from "./tasks.js";
 import { join } from "node:path";
-import { applySettings, protections, settings } from "./settings.js";
+import { protections, settings } from "./settings.js";
 import { projects, copyProjects } from "./projects.js";
 import { readSnippets, copySnippets } from "./snippets.js";
 import { mirror, initializeBackup, digest } from "./git.js";
@@ -39,11 +39,7 @@ export async function collectResources(api, data, config, dir) {
   ) {
     resources.snippets = await readSnippets(api);
     if (dialect === "github")
-      resources.snippetOwner = [
-        api.base.split("/").slice(0, 3).join("/"),
-        owner,
-        config.source.api ?? "github",
-      ];
+      resources.snippetOwner = ["github", owner, api.origin];
   }
   if (config.assets ?? config.backup)
     resources.assets = await attachments(api, data, dir);
@@ -60,7 +56,6 @@ export function privateResources({ resources }) {
 
 export async function applyResources(api, repo, data, config, context) {
   if (!api) return;
-  await applySettings(api, repo, data, config, context.log);
   await linkTasks(api, data, context);
   if (config.snippets !== false) await copySnippets(api, data, context);
   if (config.projects !== false) await copyProjects(api, repo, data, context);
