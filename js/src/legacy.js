@@ -4,7 +4,7 @@ import { quota } from "./quota.js";
 export function githubClient(token) {
   const client = new Octokit({ auth: token });
   const run = quota(
-    { dialect: "github", token },
+    { dialect: "github", token, quotaDirectory: "data/git-hosting-sync" },
     "https://api.github.com",
     fetch,
   );

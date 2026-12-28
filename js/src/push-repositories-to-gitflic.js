@@ -20,7 +20,11 @@ if (!GITFLIC_ACCESS_TOKEN || !SOURCE_ORGANIZATION || !TARGET_ORGANIZATION) {
 
 const GITFLIC_API_URL = "https://api.gitflic.ru";
 
-const run = quota({ dialect: "gitflic" }, GITFLIC_API_URL, fetch);
+const run = quota(
+  { dialect: "gitflic", quotaDirectory: "data/git-hosting-sync" },
+  GITFLIC_API_URL,
+  fetch,
+);
 const INPUT_DIR = path.join(process.cwd(), "data", SOURCE_ORGANIZATION);
 
 const defaultIntervalMs = 60000;

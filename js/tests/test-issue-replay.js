@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -10,6 +13,13 @@ const { createIssues, makeBodyWithSourceLink } =
   await import("../src/push-issues.js");
 
 test("replaying a closed or repeated source issue never creates a second copy", async (t) => {
+  const cwd = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), "issue-replay-"));
+  process.chdir(root);
+  t.after(() => {
+    process.chdir(cwd);
+    rmSync(root, { recursive: true, force: true });
+  });
   const closed = {
     title: "Fixed",
     html_url: "https://github.com/old/r/issues/1",
@@ -22,7 +32,9 @@ test("replaying a closed or repeated source issue never creates a second copy", 
   );
   t.mock.method(globalThis, "fetch", async (url, options) => {
     if (url.endsWith("/rate_limit")) {
-      return Response.json({ resources: { core: { remaining: 100 } } });
+      return Response.json({
+        resources: { core: { remaining: 100, limit: 5000, reset: 1800000000 } },
+      });
     }
     if (options.method === "POST") {
       const row = JSON.parse(options.body);
@@ -37,4 +49,5 @@ test("replaying a closed or repeated source issue never creates a second copy", 
   });
   await createIssues("r", [closed, open, open]);
   assert.deepEqual(writes, ["New"]);
+  assert.equal(readdirSync("data/git-hosting-sync/quotas").length, 1);
 });

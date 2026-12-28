@@ -66,7 +66,7 @@ docker compose logs sync
 
 The default API budget is 20% rounded down. Per endpoint, `"rateLimit": {"limit": 100, "seconds": 3600, "fraction": 0.2}` specifies the full allowance, window and share. Use your installation's published limits. GitHub defaults to 60 anonymous or 5,000 authenticated requests per hour with additional point and content windows. GitLab defaults to 500 per minute and anonymous GraphQL to 240 per hour. Other hosts start at 100 per hour. The client accounts for retries, observes lower server limits, reserves remaining capacity and honors retry delays. A budget below one request fails closed. A small allowance can make a pass take hours.
 
-Share one persistent cache per host across runs. Independent machines, other applications, opaque endpoint costs, Git transport and LFS have separate accounting. The legacy commands track usage in process. No client can guarantee an undisclosed allowance. Keep `--debug` logs private.
+Share one persistent cache per host across runs. Independent machines, other applications, opaque endpoint costs, Git transport and LFS have separate accounting. The legacy API commands share the default cache under `data/git-hosting-sync`. No client can guarantee an undisclosed allowance. Keep `--debug` logs private.
 
 | Top-level option | Scope |
 | --- | --- |
