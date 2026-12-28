@@ -15,3 +15,4 @@ target
 # app logs
 *.log.txt
 ci-logs/
+sync.lino

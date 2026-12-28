@@ -1,0 +1,25 @@
+{
+  "sourceId": "https://github.com/link-foundation/git-hosting-sync.git",
+  "refs": {
+    "refs/heads/issue-1-9181e95f": "3062089e6b4ecddebe3c0877407f9b0b51833627",
+    "refs/heads/issue-11-61d3ddc01463": "8e787b8e21061a31acf0e40a54464426c2a842fe",
+    "refs/heads/issue-13-f1d3d7cb6207": "08a15b1dd6a9a8627e39673100cc8df2da00fd20",
+    "refs/heads/issue-15-40b06b25fca4": "f13e015db61041fe19208e0e7fb9d917da86279b",
+    "refs/heads/issue-2-c4c9d641": "d8e2f7e4ab3bb5bfa04f9b3e6bd9293f75a71496",
+    "refs/heads/issue-3-8e680320": "cfb4b6a3521ef782c6de5231f571aecc99f80cc0",
+    "refs/heads/issue-4-43f68dc9": "321d398d58e8733804c1c1b46a2f4afeb220b36d",
+    "refs/heads/issue-5-3bad9ac8": "e9e6be8d59c854693d5293cff67520a71caa3dc7",
+    "refs/heads/main": "0c4186a592b3f716cae27effdd20b2a79c19c50b",
+    "refs/tags/v0.1.0": "bf574c962981fda44bfc4b6e1a552145abce5958",
+    "refs/tags/v0.1.1": "0c4186a592b3f716cae27effdd20b2a79c19c50b"
+  },
+  "reviewHeads": 8,
+  "issues": 8,
+  "pulls": 8,
+  "comments": 38,
+  "reviews": 0,
+  "inline": 0,
+  "releases": 2,
+  "branches": 0,
+  "assets": 0
+}
