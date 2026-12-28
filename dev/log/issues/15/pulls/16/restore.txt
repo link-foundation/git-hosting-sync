@@ -1,0 +1,15 @@
+Pass 1 verified 11 refs, 15 issues, 1 native pull request and 38 replies
+Pass 2 verified 11 refs, 15 issues, 1 native pull request and 38 replies
+gollum wiki: 1 ref changes
+restored wiki: 2 ref changes
+restored wiki: 0 ref changes
+Verified GitHub wiki history ee1e3a36eb45f4017c81a170cb4abfaf0957f69e	refs/heads/master
+✔ Real GitHub archive restored twice on private loopback Forgejo (24970.288261ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 25054.550637

@@ -54,7 +54,7 @@ if [[ -n $base ]]; then
   if [[ $GITHUB_EVENT_NAME == pull_request ]]; then code=false; fi
   while IFS= read -r -d '' path; do
     case "$path" in
-      .github/*|.githooks/*|scripts/*|*.sh) workflow=true; code=true ;;
+      .github/*|.githooks/*|js/src/scripts/*|scripts/*|*.sh) workflow=true; code=true ;;
       .gitkeep) placeholder || code=true ;;
       *.md|dev/log/*.json|dev/log/*.txt|dev/log/*.log.gz) ;;
       *) code=true ;;

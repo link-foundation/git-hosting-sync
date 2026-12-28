@@ -1,0 +1,42 @@
+[
+  {
+    "number": 15,
+    "title": "Reliability check and improvements to make everything fully production ready",
+    "state": "OPEN"
+  },
+  {
+    "number": 13,
+    "title": "Check for all false positives, false negatives, warnings and errors in CI/CD and fix them all",
+    "state": "CLOSED"
+  },
+  {
+    "number": 11,
+    "title": "Rename project to git-hosting-sync, and prepare package to be republished in npm",
+    "state": "CLOSED"
+  },
+  {
+    "number": 5,
+    "title": "Error creating repository deepcase.github.io: Request failed with status code 422",
+    "state": "CLOSED"
+  },
+  {
+    "number": 4,
+    "title": "Error pulling latest changes for branch: main: Not possible to fast-forward, aborting.",
+    "state": "CLOSED"
+  },
+  {
+    "number": 3,
+    "title": "Couldn't connect to server",
+    "state": "CLOSED"
+  },
+  {
+    "number": 2,
+    "title": "Updates were rejected because the tip of your current branch is behind its remote counterpart. Integrate the remote changes (e.g. 'git pull ...') before pushing again.",
+    "state": "CLOSED"
+  },
+  {
+    "number": 1,
+    "title": "Error pushing repository chatgpt-discord-bot: There is no tracking information for the current branch.",
+    "state": "CLOSED"
+  }
+]

@@ -1,0 +1,36 @@
+create repository backup
+source → backup: 2 ref changes (backup <private cache>)
+create protection main
+backup: create label triage
+backup: create milestone First release
+backup: create issue #1 as issue
+backup: add labels to issue #1
+backup: set milestone on issue #1
+backup: create comment issue #1
+backup: create pull #2 as pull
+backup: add labels to pull #2
+backup: set milestone on pull #2
+backup: create comment pull #2
+source → backup: 0 ref changes (backup <private cache>)
+preserve destination protection main
+source wiki: 1 ref changes
+source → backup: 0 ref changes (backup <private cache>)
+preserve destination protection main
+source wiki: 0 ref changes
+backup: preserve divergent duplicate issue #1
+backup: remove duplicate issue #1
+source → backup: 0 ref changes (backup <private cache>)
+preserve destination protection main
+source wiki: 0 ref changes
+backup: update issue #1
+backup: update comment issue #1
+backup: preserve divergent duplicate issue #1
+✔ Forgejo to Forgejo over HTTP with a private issue, native PR, replay and duplicate repair (36392.52335ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 36535.390891

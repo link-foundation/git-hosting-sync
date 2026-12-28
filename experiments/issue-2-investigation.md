@@ -54,9 +54,9 @@ same preserving merge. A failed source merge stops the migration as well.
 
 ```bash
 npm ci
-node --test experiments/test-push-fix.js
+node --test js/tests/test-push-fix.js
 npm test
-node experiments/verify-syntax.js
+node js/tests/verify-syntax.js
 ```
 
 The previous draft is replayed from commit

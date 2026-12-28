@@ -1,0 +1,14 @@
+sync:
+  source sync_source
+  backup true
+  lfs false
+  projects false
+  wiki false
+  directory data/backup
+
+sync_source:
+  provider github
+  kind org
+  owner link-foundation
+  repo git-hosting-sync
+  tokenEnv SOURCE_TOKEN
