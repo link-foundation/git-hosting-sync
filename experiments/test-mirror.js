@@ -3,8 +3,21 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { mirror, readArchive } from "../src/git.js";
+import { join, resolve } from "node:path";
+import { mirror, readArchive, remote } from "../src/git.js";
+
+test("Git remotes preserve schemes and SCP syntax while resolving local paths with repeated @", () => {
+  for (const url of [
+    "git@host:org/repo.git",
+    "user@example.org@host:repo",
+    "ssh://git@host/org/repo",
+    "host:path",
+  ])
+    assert.equal(remote(url), url);
+  for (const path of [".@".repeat(512), "dir@host/path:repo", "user@:repo"])
+    assert.equal(remote(path), resolve(path));
+  assert.throws(() => remote("https://user@host/repo"), /credential helper/);
+});
 
 test("a real mirror preserves refs, history and destination-only work unless exact is requested", (t) => {
   const root = mkdtempSync(join(tmpdir(), "mirror-"));
