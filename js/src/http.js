@@ -34,7 +34,7 @@ export function client(
       (["forgejo", "gitflic", "gitee"].includes(dialect) ? "token" : "Bearer");
     headers.Authorization = `${scheme} ${token}`;
   }
-  async function request(path, method = "GET", data) {
+  async function request(path, method = "GET", data, raw = false) {
     const url =
       path instanceof URL ? path : new URL(api.replace(/\/$/, "") + path);
     if (url.origin !== root.origin)
@@ -57,7 +57,7 @@ export function client(
         if (response.ok) {
           const content = await response.text();
           return {
-            data: content ? JSON.parse(content) : null,
+            data: raw ? content : content ? JSON.parse(content) : null,
             headers: response.headers,
             nullSlice: content.trim() === "null",
           };
@@ -147,5 +147,52 @@ export function client(
     }
     return rows;
   }
-  return { list, call: async (...args) => (await request(...args)).data };
+  async function download(path) {
+    let url =
+      path instanceof URL ? path : new URL(api.replace(/\/$/, "") + path);
+    for (let i = 0; i < 4; i++) {
+      const local = url.origin === root.origin;
+      const allowed = [
+        "github.com",
+        "release-assets.githubusercontent.com",
+        "objects.githubusercontent.com",
+        "private-user-images.githubusercontent.com",
+        "user-images.githubusercontent.com",
+        "gist.githubusercontent.com",
+      ];
+      if (
+        !local &&
+        (url.protocol !== "https:" ||
+          !allowed.includes(url.host) ||
+          url.username ||
+          url.password)
+      )
+        throw Error("Untrusted attachment origin");
+      const response = await run("GET", () =>
+        transport(url, {
+          method: "GET",
+          headers: local
+            ? { ...headers, Accept: "application/octet-stream" }
+            : {},
+          redirect: "manual",
+          signal: AbortSignal.timeout(300000),
+        }),
+      );
+      if (response.ok) return response;
+      await response.body?.cancel();
+      if (
+        ![301, 302, 303, 307, 308].includes(response.status) ||
+        !response.headers.get("location")
+      )
+        throw Error("Attachment returned HTTP " + response.status);
+      url = new URL(response.headers.get("location"), url);
+    }
+    throw Error("Attachment redirect loop");
+  }
+  return {
+    list,
+    download,
+    raw: async (path) => (await request(path, "GET", undefined, true)).data,
+    call: async (...args) => (await request(...args)).data,
+  };
 }

@@ -1,0 +1,229 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { applySettings, protections, settings } from "../src/settings.js";
+import { readSnippets, copySnippets } from "../src/snippets.js";
+import { projects, copyProjects } from "../src/projects.js";
+import { privateResources } from "../src/resources.js";
+import { client } from "../src/http.js";
+import { attachments } from "../src/assets.js";
+
+const quiet = () => {};
+const context = () => {
+  const ledger = {};
+  return { ledger, save: (key, value) => (ledger[key] = value), log: quiet };
+};
+test("default settings migrate missing branch protection only and replay preserves existing rules", async () => {
+  const calls = [];
+  const source = {
+    name: "feature/x",
+    required_status_checks: { strict: true, contexts: ["ci"] },
+    required_signatures: { enabled: true },
+    enforce_admins: { enabled: true },
+  };
+  const data = {
+    repo: { description: "incoming", has_wiki: true },
+    resources: { branches: [source], provider: "github" },
+  };
+  const repo = { description: "local", has_wiki: false };
+  const api = {
+    dialect: "github",
+    base: "/repos/o/r",
+    http: {
+      list: async (path) =>
+        calls.length && path.endsWith("/branches") ? [source] : [],
+      call: async (path, method, body) => {
+        if (!method) return source;
+        calls.push({ path, method, body });
+      },
+    },
+  };
+  await applySettings(api, repo, data, { dryRun: true }, quiet);
+  assert.equal(calls.length, 0);
+  await applySettings(api, repo, data, {}, quiet);
+  await applySettings(api, repo, data, {}, quiet);
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ["PUT", "POST"],
+  );
+  assert.equal(calls[0].path, "/repos/o/r/branches/feature%2Fx/protection");
+  assert.equal(calls[0].body.enforce_admins, true);
+  assert.equal(calls[0].body.description, undefined);
+  await applySettings(api, repo, data, { settings: ["description"] }, quiet);
+  assert.deepEqual(calls.at(-1).body, { description: "incoming" });
+  assert.throws(() => settings({ settings: ["private"] }));
+});
+test("rulesets remain distinct from classic protection, GitLab identity grants fail closed", async () => {
+  const api = {
+    dialect: "github",
+    base: "/repos/o/r",
+    http: {
+      list: async (path) =>
+        path.endsWith("rulesets")
+          ? [{ name: "main", id: 5, target: "branch" }]
+          : [],
+      call: async () => ({ id: 5, name: "main" }),
+    },
+  };
+  assert.deepEqual(await protections(api), [
+    { name: "main", ruleset: { name: "main", id: 5 } },
+  ]);
+  const rule = { name: "main", push_access_levels: [{ user_id: 123 }] };
+  const data = {
+    repo: {},
+    resources: { provider: "gitlab", branches: [rule] },
+  };
+  await assert.rejects(
+    applySettings({ ...api, dialect: "gitlab" }, {}, data, {}, quiet),
+    /principals/,
+  );
+});
+test("GitHub gist files and replies become private GitLab snippets and replay without duplicate writes", async () => {
+  const snippets = await readSnippets({
+    dialect: "github",
+    user: true,
+    owner: "alice",
+    http: {
+      list: async (path) =>
+        path.endsWith("comments")
+          ? [{ id: 1, user: { login: "a" }, body: "hi" }]
+          : [{ id: "g" }],
+      call: async () => ({
+        public: false,
+        files: { a: { filename: "a", content: "text" } },
+      }),
+    },
+  });
+  const data = { sourceId: "source", resources: { snippets } };
+  assert.ok(privateResources(data));
+  const writes = [],
+    rows = [],
+    notes = [];
+  const api = {
+    dialect: "gitlab",
+    base: "/projects/1",
+    http: {
+      raw: async (path) => {
+        assert.match(path, /files\/HEAD\/a\/raw$/);
+        return "text";
+      },
+      list: async (path) => (path.endsWith("/notes") ? notes : rows),
+      call: async (path, method, payload) => {
+        if (!method) return rows[0];
+        writes.push(payload);
+        const row = { id: 2, ...payload };
+        (path.endsWith("/notes") ? notes : rows).push(row);
+        return row;
+      },
+    },
+  };
+  const state = context();
+  await copySnippets(api, data, { ...state, dryRun: true });
+  assert.equal(writes.length, 0);
+  await copySnippets(api, data, state);
+  await copySnippets(api, data, state);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].visibility, "private");
+  assert.match(writes[1].body, /hi/);
+  snippets[0].comments[0].body = "edit";
+  await copySnippets(api, data, state);
+  assert.match(writes[2].body, /edit/);
+});
+test("GitHub project pages include drafts and custom field values, reject partial results and create private copies", async () => {
+  const conn = (nodes) => ({ nodes, pageInfo: { hasNextPage: false } });
+  const calls = [];
+  const api = {
+    dialect: "github",
+    graphql: "/graphql",
+    http: {
+      call: async (path, method, { query, variables }) => {
+        assert.equal(path, "/graphql");
+        const result = (key, value) => ({ data: { node: { [key]: value } } });
+        if (query.includes("projectsV2("))
+          return result(
+            "projectsV2",
+            variables.id === "target"
+              ? conn([])
+              : variables.after
+                ? conn([{ id: "p", title: "roadmap", public: false }])
+                : {
+                    nodes: [],
+                    pageInfo: { hasNextPage: true, endCursor: "next" },
+                  },
+          );
+        if (query.includes("fields("))
+          return result(
+            "fields",
+            conn([{ id: "f", name: "Score", dataType: "NUMBER" }]),
+          );
+        if (query.includes("items("))
+          return result(
+            "items",
+            conn([
+              { id: "a", content: { __typename: "DraftIssue", title: "plan" } },
+            ]),
+          );
+        if (query.includes("fieldValues("))
+          return result(
+            "fieldValues",
+            conn([{ field: { name: "Score" }, number: 0 }]),
+          );
+        const op = query.match(/\{ (\w+)\(input:/)[1];
+        calls.push([op, variables.input]);
+        return {
+          data: {
+            [op]: {
+              projectV2: { id: "created" },
+              projectItem: { id: "draft" },
+            },
+          },
+        };
+      },
+    },
+  };
+  const boards = await projects(api, { node_id: "src" });
+  assert.equal(boards[0].items[0].values[0].number, 0);
+  const data = { sourceId: "s", resources: { projects: boards } };
+  assert.ok(privateResources(data));
+  await copyProjects(
+    api,
+    { node_id: "target", owner: { node_id: "owner" } },
+    data,
+    context(),
+  );
+  assert.deepEqual(
+    calls.map(([op]) => op),
+    [
+      "createProjectV2",
+      "addProjectV2DraftIssue",
+      "updateProjectV2ItemFieldValue",
+      "updateProjectV2",
+    ],
+  );
+  assert.deepEqual(calls[2][1].value, { number: 0 });
+  assert.equal(calls[3][1].public, false);
+  api.http.call = async () => ({ errors: [{}], data: {} });
+  await assert.rejects(projects(api, {}), /Incomplete/);
+});
+test("asset transfer verifies bytes and refuses untrusted redirect hosts", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "assets-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const api = { dialect: "github", base: "/repos/a/b" };
+  const data = { records: [], extra: { releases: [{ id: 1 }] } };
+  let size = 3;
+  api.http = client({ api: "https://api.github.com" }, async (url) =>
+    url.pathname.endsWith("/assets")
+      ? Response.json([{ name: "../evil", size, id: 2 }])
+      : new Response("abc"),
+  );
+  const [asset] = await attachments(api, data, root);
+  assert.equal(readFileSync(join(root, "assets", asset.sha256), "utf8"), "abc");
+  size = 4;
+  await assert.rejects(attachments(api, data, root), /Incomplete attachment/);
+  const http = client({ api: "https://example.org" }, async () =>
+    Response.redirect("https://invalid.test/secret"),
+  );
+  await assert.rejects(http.download("/test"), /Untrusted/);
+});

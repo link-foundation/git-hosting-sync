@@ -244,6 +244,21 @@ export function endpoint(config, transport) {
   }
   return {
     owner,
+    resources: (name) =>
+      !gitOnly &&
+      config.metadata !== false &&
+      ["github", "gitlab", "forgejo", "bitbucket"].includes(dialect)
+        ? {
+            base: path(name),
+            http,
+            dialect,
+            owner,
+            user,
+            authenticated: !!config.tokenEnv,
+            graphql: config.graphql ?? "/graphql",
+            name,
+          }
+        : undefined,
     apiKey: gitOnly ? null : (name) => api.replace(/\/$/, "") + path(name),
     async setDefaultBranch(name, branch) {
       if (gitOnly || gf) return;

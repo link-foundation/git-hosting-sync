@@ -142,7 +142,12 @@ test("real Git and mocked GitHub to Forgejo sync creates once, records a snapsho
         { title: "new", number: 3, state: "open", body: "text" },
       ]);
     if (route === "/repos/dev/two/issues") return Response.json(issues);
-    if (route.endsWith("/pulls") || route.endsWith("/comments"))
+    if (
+      route.endsWith("/branches") ||
+      route.endsWith("/rulesets") ||
+      route.endsWith("/pulls") ||
+      route.endsWith("/comments")
+    )
       return Response.json([]);
     throw Error("Unexpected route " + route);
   };
@@ -322,5 +327,24 @@ test(
       { log },
     );
     assert.equal(git("-C", "two", "show-ref"), git("-C", "one", "show-ref"));
+  },
+);
+
+test(
+  "wiki mirroring copies independent history and rejects cross-repository collisions",
+  { timeout: 10000 },
+  async (t) => {
+    const { config, git, root } = setup(t);
+    git("clone", "-q", "--bare", "one", "one.wiki.git");
+    git("init", "-q", "--bare", "two.wiki.git");
+    config.wiki = true;
+    const quiet = { log: () => {} };
+    await sync(config, quiet);
+    assert.equal(
+      git("-C", "two.wiki.git", "show-ref"),
+      git("-C", "one.wiki.git", "show-ref"),
+    );
+    config.target.wikiGit = join(root, "one");
+    await assert.rejects(sync(config, quiet), /overlap/);
   },
 );

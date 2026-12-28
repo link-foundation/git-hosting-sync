@@ -1,4 +1,12 @@
 import {
+  collectResources,
+  validateResources,
+  privateResources,
+  applyResources,
+  syncWiki,
+  wikiPlan,
+} from "./resources.js";
+import {
   existsSync,
   readFileSync,
   writeFileSync,
@@ -43,7 +51,15 @@ function mappings(names, from, to, config) {
     if (to.apiKey) targets.add(key(to.apiKey(dest)));
     sources.add(key(source));
     targets.add(key(target));
-    plans.push({ name, dest, source, target });
+    const plan = { name, dest, source, target };
+    if (config.wiki ?? config.backup) {
+      const wiki = wikiPlan(config, plan);
+      if (targets.has(key(wiki.target)) || sources.has(key(wiki.source)))
+        throw Error("Wiki mapping collision");
+      sources.add(key(wiki.source));
+      targets.add(key(wiki.target));
+    }
+    plans.push(plan);
   }
   for (const url of targets)
     if (sources.has(url))
@@ -73,6 +89,8 @@ async function once(config, from, to, plan, log) {
         };
   if (!data.sourceId || !data.repo || !Array.isArray(data.records))
     throw Error("Invalid metadata archive");
+  if (!config.source.archiveBranch && !config.source.snapshot)
+    await collectResources(from.resources?.(name), data, config, dir);
   const confidential = data.records.some(
     (item) =>
       item.raw?.confidential ||
@@ -86,6 +104,7 @@ async function once(config, from, to, plan, log) {
   );
   const restricted =
     confidential ||
+    privateResources(data) ||
     isPrivate(data.repo) ||
     (!from.gitOnly && isPrivate(sourceRepo));
   let targetRepo = await to.lookup(dest);
@@ -158,26 +177,41 @@ async function once(config, from, to, plan, log) {
   git.prune();
   log(`${name} → ${dest}: ${git.changes.length} ref changes (backup ${dir})`);
   if (config.backup) log("Local repository " + target);
+  syncWiki(config, plan, data.repo, dir, log);
   const api = to.tracker(dest, targetRepo);
-  if (!api || (!data.records.length && !api.catalog)) return;
+  if (!api) return;
   const state = join(dir, "identities.json");
   const ledger = existsSync(state)
     ? JSON.parse(readFileSync(state, "utf8"))
     : {};
-  const actions = await reconcile({
-    api,
-    records: data.records,
-    extra: data.extra,
-    sourceId: data.sourceId,
-    branches: git.branches,
-    autoFix,
+  const persist = (next) => {
+    writeFileSync(state + ".tmp", JSON.stringify(next), { mode: 0o600 });
+    renameSync(state + ".tmp", state);
+  };
+  const context = {
+    log,
     dryRun,
     ledger,
-    persist: (next) => {
-      writeFileSync(state + ".tmp", JSON.stringify(next), { mode: 0o600 });
-      renameSync(state + ".tmp", state);
+    save: (key, row) => {
+      ledger[key] = row;
+      persist(ledger);
     },
-  });
+  };
+  const actions =
+    data.records.length || api.catalog
+      ? await reconcile({
+          api,
+          records: data.records,
+          extra: data.extra,
+          sourceId: data.sourceId,
+          branches: git.branches,
+          autoFix,
+          dryRun,
+          ledger,
+          persist,
+        })
+      : [];
+  await applyResources(to.resources?.(dest), targetRepo, data, config, context);
   for (const action of actions) log(`${dest}: ${action}`);
 }
 
@@ -186,6 +220,7 @@ export async function sync(config, { transport, log = console.log } = {}) {
     if (config[key] !== undefined && typeof config[key] !== "boolean")
       throw Error(key + " must be boolean");
   }
+  validateResources(config);
   if (config.source.snapshot && config.source.archiveBranch)
     throw Error("Choose a snapshot or an archive branch");
   if ((config.source.identity || config.source.snapshot) && !config.source.repo)

@@ -1,6 +1,8 @@
 sync:
   source sync_source
   backup true
+  projects false
+  wiki false
   directory data/backup
 
 sync_source:
