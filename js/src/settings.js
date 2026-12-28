@@ -1,3 +1,4 @@
+import { copyBranchRules } from "./branch-rules.js";
 const enc = encodeURIComponent;
 const enabled = (value) => value?.enabled ?? value ?? false;
 const fields = [
@@ -176,9 +177,14 @@ export async function applySettings(api, repo, data, config, log) {
       await call(base, dialect === "gitlab" ? "PUT" : "PATCH", patch);
   }
   const { branches = [], provider } = data.resources ?? {};
-  if (!selected.includes("branchProtection") || !branches.length) return;
+  if (!selected.includes("branchProtection")) return;
+  const nativePatterns =
+    dialect === "github" && data.resources?.patterns?.length;
+  if (nativePatterns) await copyBranchRules(api, repo, data, config, log);
+  if (!branches.length) return;
   const existing = new Set((await protections(api)).map(identity));
   for (const row of branches) {
+    if (nativePatterns && !row.ruleset) continue;
     const name = identity(row);
     if (!name) throw Error("Missing protection identity");
     if (existing.has(name)) {

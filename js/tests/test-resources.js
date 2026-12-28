@@ -319,3 +319,59 @@ test("same-account mirroring cannot recursively copy its own gists or expose pri
     /secret gist/,
   );
 });
+
+test("GitHub branch patterns without matching refs retain checks and reject unmapped actors", async () => {
+  const { branchRules } = await import("../src/branch-rules.js");
+  const source = { node_id: "s", owner: { node_id: "org" } };
+  const row = {
+    id: "r",
+    pattern: "releases/*",
+    requiresStatusChecks: true,
+    requiredStatusChecks: [{ context: "build", app: { id: "a" } }],
+  };
+  const writes = [];
+  const api = {
+    origin: "https://api.github.com",
+    graphql: "/graphql",
+    dialect: "github",
+    http: {
+      call: async (path, method, { query, variables }) => {
+        if (variables.input) {
+          writes.push(variables.input);
+          return {
+            data: {
+              createBranchProtectionRule: {
+                branchProtectionRule: { id: "copy" },
+              },
+            },
+          };
+        }
+        const field = query.match(/(\w+)\(first:50/)[1];
+        const nodes =
+          field === "branchProtectionRules" && variables.id === "s"
+            ? [row]
+            : [];
+        return {
+          data: {
+            node: { [field]: { nodes, pageInfo: { hasNextPage: false } } },
+          },
+        };
+      },
+    },
+  };
+  const data = {
+    repo: source,
+    resources: { origin: api.origin, patterns: await branchRules(api, source) },
+  };
+  const target = { ...source, node_id: "t" };
+  await applySettings(api, target, data, {}, quiet);
+  assert.equal(writes[0].pattern, "releases/*");
+  assert.deepEqual(writes[0].requiredStatusChecks, [
+    { context: "build", appId: "a" },
+  ]);
+  row.pushAllowances = [{ actor: { id: "u" } }];
+  await assert.rejects(
+    applySettings(api, { ...target, owner: {} }, data, {}, quiet),
+    /actors/,
+  );
+});

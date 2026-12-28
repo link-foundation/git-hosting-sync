@@ -2,7 +2,7 @@ export async function graph(api, query, variables) {
   const result = await api.http.call(api.graphql, "POST", { query, variables });
   if (!result?.data || result.errors?.length)
     throw Error(
-      "Incomplete project GraphQL response" +
+      "Incomplete GraphQL response" +
         (result?.errors?.[0]?.type === "INSUFFICIENT_SCOPES"
           ? ". Check read:project for reads and project for writes"
           : ""),
@@ -27,11 +27,11 @@ export async function pages(api, id, type, field, selection) {
       typeof page.pageInfo?.hasNextPage !== "boolean" ||
       page.nodes.some((n) => !n)
     )
-      throw Error("Missing project " + field);
+      throw Error("Missing GraphQL connection " + field);
     rows.push(...page.nodes);
     if (!page.pageInfo.hasNextPage) break;
     after = page.pageInfo.endCursor;
-    if (!after || seen.has(after)) throw Error("Invalid project cursor");
+    if (!after || seen.has(after)) throw Error("Invalid GraphQL cursor");
     seen.add(after);
   } while (after);
   return rows;

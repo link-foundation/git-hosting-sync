@@ -1,3 +1,4 @@
+import { branchRules } from "./branch-rules.js";
 import { readDiscussions, linkTasks } from "./tasks.js";
 import { join } from "node:path";
 import { protections, settings } from "./settings.js";
@@ -26,8 +27,13 @@ export async function collectResources(api, data, config, dir) {
     (config.discussions ?? (config.backup && data.repo.has_discussions))
   )
     data.records.push(...(await readDiscussions(api, data.repo)));
-  if (settings(config).includes("branchProtection"))
+  if (settings(config).includes("branchProtection")) {
     resources.branches = await protections(api);
+    if (dialect === "github" && api.authenticated && data.repo.node_id) {
+      resources.origin = api.origin;
+      resources.patterns = await branchRules(api, data.repo);
+    }
+  }
   if (
     config.projects ??
     (config.backup &&
