@@ -101,7 +101,13 @@ async function once(config, from, to, plan, log) {
   if (!targetRepo) {
     log("create repository " + dest);
     if (dryRun) return;
-    targetRepo = await to.create(dest, { ...data.repo, private: restricted });
+    targetRepo = await to.create(dest, {
+      ...data.repo,
+      private: restricted,
+      description: config.settings?.includes("description")
+        ? data.repo.description
+        : undefined,
+    });
     if (!targetRepo) throw Error("Creation returned no repository");
   }
   if (restricted && !isPrivate(targetRepo))

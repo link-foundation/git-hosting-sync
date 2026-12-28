@@ -38,6 +38,7 @@ function desired(key, source, kind) {
     type: kind,
     state: source.state,
   };
+  if (source.raw?.issue_type === "task") next.task = true;
   if (kind === "pull")
     Object.assign(next, { head: source.head, base: source.base });
   return marked(key, next);

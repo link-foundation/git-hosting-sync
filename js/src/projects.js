@@ -1,45 +1,7 @@
+import { graph, pages } from "./graphql.js";
 import { digest } from "./git.js";
 
 const enc = encodeURIComponent;
-async function graph(api, query, variables) {
-  const result = await api.http.call(api.graphql, "POST", { query, variables });
-  if (!result?.data || result.errors?.length)
-    throw Error(
-      "Incomplete project GraphQL response" +
-        (result?.errors?.[0]?.type === "INSUFFICIENT_SCOPES"
-          ? ". Check read:project for reads and project for writes"
-          : ""),
-    );
-  return result.data;
-}
-async function pages(api, id, type, field, selection) {
-  const seen = new Set();
-  const rows = [];
-  let after = null;
-  do {
-    const query = `query($id:ID!, $after:String) {
-      node(id:$id) { ... on ${type} {
-        ${field}(first:50,after:$after) {
-          nodes { ${selection} } pageInfo { endCursor hasNextPage }
-        }
-      }}
-    }`;
-    const page = (await graph(api, query, { id, after })).node?.[field];
-    if (
-      !Array.isArray(page?.nodes) ||
-      typeof page.pageInfo?.hasNextPage !== "boolean" ||
-      page.nodes.some((n) => !n)
-    )
-      throw Error("Missing project " + field);
-    rows.push(...page.nodes);
-    if (!page.pageInfo.hasNextPage) break;
-    after = page.pageInfo.endCursor;
-    if (!after || seen.has(after)) throw Error("Invalid project cursor");
-    seen.add(after);
-  } while (after);
-  return rows;
-}
-
 const projectFields = `... on ProjectV2FieldCommon { id name dataType }
  ... on ProjectV2SingleSelectField { options { id name color description } }
  ... on ProjectV2IterationField { configuration { iterations { id title startDate duration } completedIterations { id title startDate duration } } }`;

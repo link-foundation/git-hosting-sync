@@ -227,3 +227,69 @@ test("asset transfer verifies bytes and refuses untrusted redirect hosts", async
   );
   await assert.rejects(http.download("/test"), /Untrusted/);
 });
+
+test("sub-issues map repository-local destination IDs and never reparent foreign tasks", async () => {
+  const { linkTasks } = await import("../src/tasks.js");
+  const { digest } = await import("../src/git.js");
+  const state = context();
+  for (const number of [1, 2, 3])
+    state.save(digest(["origin", "issue", String(number)]), {
+      number: number + 10,
+    });
+  const data = {
+    sourceId: "origin",
+    repo: { url: "source" },
+    records: [
+      {
+        type: "issue",
+        number: 1,
+        children: [
+          { number: 2, repository_url: "source" },
+          { number: 3, repository_url: "other" },
+        ],
+      },
+    ],
+  };
+  const existing = [],
+    writes = [];
+  const api = {
+    dialect: "github",
+    base: "/repos/o/r",
+    http: {
+      list: async () => existing,
+      call: async (path, method, body) => {
+        if (!method) {
+          assert.match(path, /issues\/12$/);
+          return { id: 234 };
+        }
+        writes.push(body);
+        existing.push({ id: body.sub_issue_id });
+      },
+    },
+  };
+  await linkTasks(api, data, state);
+  await linkTasks(api, data, state);
+  assert.deepEqual(writes, [{ sub_issue_id: 234 }]);
+});
+
+test("GitHub discussions preserve answer and reply relationships", async () => {
+  const { readDiscussions } = await import("../src/tasks.js");
+  const api = {
+    http: {
+      call: async (_, method, { query }) => {
+        const field = query.match(/(discussions|comments|replies)\(first/)[1];
+        const row = { id: field, body: "text", isAnswer: field === "comments" };
+        return {
+          data: {
+            node: {
+              [field]: { nodes: [row], pageInfo: { hasNextPage: false } },
+            },
+          },
+        };
+      },
+    },
+  };
+  const [thread] = await readDiscussions(api, { node_id: "src" });
+  assert.equal(thread.comments[0].raw.isAnswer, true);
+  assert.equal(thread.comments[1].parent, "comments");
+});

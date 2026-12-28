@@ -158,6 +158,8 @@ export function tracker({
     const records = await items();
     for (const item of records) {
       item.comments = await comments(item);
+      if (gh && item.type === "issue" && item.raw.sub_issues_summary?.total)
+        item.children = await list(path(item) + "/sub_issues");
       if (item.type === "pull" && (gh || forge || dialect === "gitcode")) {
         item.reviews = await list(path(item) + "/reviews");
         if (gh) item.inline = await list(path(item) + "/comments");
@@ -199,6 +201,7 @@ export function tracker({
     if (gl) {
       if (old) method = "PUT";
       data = { title, description: body };
+      if (!old && !pr && next.task) data.issue_type = "task";
       if (old && old.state !== state)
         data.state_event = state === "closed" ? "close" : "reopen";
       if (pr)

@@ -23,21 +23,31 @@ export function relationships(data) {
   for (const item of data.records ?? []) {
     const key = item.type + "/" + item.number;
     add(repo, item.type, key);
+    for (const task of item.children ?? [])
+      add(key, "subIssue", task.url ?? "issue/" + task.number);
     if (item.head) add(key, "head", "refs/heads/" + item.head);
     if (item.base) add(key, "base", "refs/heads/" + item.base);
     for (const kind of ["comments", "reviews", "inline"]) {
       for (const row of item[kind] ?? []) {
         const child = key + "/" + kind + "/" + (row.number ?? row.id);
         add(key, kind, child);
+        if (row.parent) add(child, "replyTo", key + "/comments/" + row.parent);
         for (const note of row.inline ?? [])
           add(child, "inline", child + "/" + note.id);
       }
     }
   }
   for (const [key, values] of Object.entries(data.resources ?? {})) {
-    if (Array.isArray(values))
-      for (const [index, row] of values.entries())
-        add(repo, key, key + "/" + (row.id ?? row.name ?? index));
+    if (Array.isArray(values) && key !== "snippetOwner")
+      for (const [index, row] of values.entries()) {
+        const resource =
+          key + "/" + (row.id ?? row.sha256 ?? row.name ?? index);
+        add(repo, key, resource);
+        for (const item of row.items ?? [])
+          add(resource, "item", item.content?.id ?? item.id);
+        for (const note of row.comments ?? [])
+          add(resource, "comment", resource + "/comments/" + note.id);
+      }
   }
   return formatIndented({ id: "mirror", obj: { repo, links } });
 }

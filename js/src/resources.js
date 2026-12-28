@@ -1,3 +1,4 @@
+import { readDiscussions, linkTasks } from "./tasks.js";
 import { join } from "node:path";
 import { applySettings, protections, settings } from "./settings.js";
 import { projects, copyProjects } from "./projects.js";
@@ -7,7 +8,7 @@ import { attachments } from "./assets.js";
 
 export function validateResources(config) {
   settings(config);
-  for (const flag of ["wiki", "projects", "snippets", "assets"])
+  for (const flag of ["wiki", "projects", "snippets", "assets", "discussions"])
     if (config[flag] !== undefined && typeof config[flag] !== "boolean")
       throw Error(flag + " must be boolean");
 }
@@ -16,6 +17,11 @@ export async function collectResources(api, data, config, dir) {
   if (!api) return;
   const { dialect, owner, user } = api;
   const resources = { provider: dialect };
+  if (
+    dialect === "github" &&
+    (config.discussions ?? (config.backup && data.repo.has_discussions))
+  )
+    data.records.push(...(await readDiscussions(api, data.repo)));
   if (settings(config).includes("branchProtection"))
     resources.branches = await protections(api);
   if (
@@ -55,6 +61,7 @@ export function privateResources({ resources }) {
 export async function applyResources(api, repo, data, config, context) {
   if (!api) return;
   await applySettings(api, repo, data, config, context.log);
+  await linkTasks(api, data, context);
   if (config.snippets !== false) await copySnippets(api, data, context);
   if (config.projects !== false) await copyProjects(api, repo, data, context);
 }
