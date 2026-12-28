@@ -3,7 +3,20 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const hour = 3600000;
 const minute = 60000;
+const day = 24 * hour;
 const pools = new WeakMap();
+
+// GitLab.com applies plan and endpoint limits even if the response
+// headers only describe the general per-minute allowance. Persist a
+// category, never the project path or query.
+function gitlabBucket(token, method, path) {
+  if (!token) return path === "/api/graphql" ? "graphql" : "anonymous";
+  if (method === "POST") {
+    if (path.endsWith("/projects")) return "project";
+    if (path.endsWith("/notes")) return "note";
+  }
+  return "authenticated";
+}
 
 function windowLimit(limit, duration, fraction) {
   if (
@@ -26,6 +39,7 @@ export function quota(
 ) {
   const storage = quotaStore(quotaDirectory, origin);
   const github = dialect === "github";
+  const gitlab = dialect === "gitlab" && origin === "https://gitlab.com";
   const {
     fraction = 0.2,
     limit = github ? (token ? 5000 : 60) : dialect === "gitlab" ? 500 : 100,
@@ -48,15 +62,18 @@ export function quota(
       header("x-ratelimit-" + key) ?? header("ratelimit-" + key);
     const reported = parseInt(rate("limit"), 10);
     const remaining = parseInt(rate("remaining"), 10);
-    // GitLab reports the per-minute equivalent (4) for a 240/hour
-    // bucket. Confirm the actual window from its observed + remaining.
-    const advertised =
+    // GitLab can express hourly limits as a per-minute equivalent.
+    // Only apply the known conversion when the counters confirm it.
+    const total = Number(rate("observed")) + remaining;
+    let advertised = reported;
+    if (
       dialect === "gitlab" &&
       rate("name") === "unauthenticated_graphql_traffic_per_ip" &&
       reported === 4 &&
-      Number(rate("observed")) + remaining === 240
-        ? 240
-        : reported;
+      total === 240
+    )
+      advertised = 240;
+    if (gitlab && !token && reported === 1 && total === 60) advertised = 60;
     if (debug && advertised > 0)
       console.error("API quota", origin, remaining, "remaining of", advertised);
     const reset = Number(rate("reset"));
@@ -87,12 +104,15 @@ export function quota(
     else if (response?.status === 429)
       state.until = Math.max(state.until, time + minute);
   }
-  function reserve(method) {
+  function reserve(method, path) {
     const write = !["GET", "HEAD"].includes(method);
     const points = write ? 5 : 1;
+    const bucket = gitlab ? gitlabBucket(token, method, path) : undefined;
     const time = now();
     state.events = state.events.filter(
-      (e) => e.at > time - Math.max(hour, primary.duration),
+      (e) =>
+        e.at >
+        time - Math.max(e.bucket === "project" ? day : hour, primary.duration),
     );
     let until = state.until;
     function check({ limit, duration }, cost, weight) {
@@ -109,6 +129,22 @@ export function quota(
       }
     }
     check(primary, 1, () => 1);
+    if (gitlab) {
+      const same = (e) => Number(!e.bucket || bucket === e.bucket);
+      if (token) {
+        // The Free burst limit is also stricter than issue creation,
+        // raw file and repository lookup limits.
+        check(windowLimit(100, minute, fraction), 1, () => 1);
+        check(windowLimit(5000, hour, fraction), 1, () => 1);
+        if (bucket === "note")
+          check(windowLimit(60, minute, fraction), 1, same);
+        if (bucket === "project")
+          check(windowLimit(200, day, fraction), 1, same);
+      } else {
+        const requests = bucket === "graphql" ? 240 : 60;
+        check(windowLimit(requests, hour, fraction), 1, same);
+      }
+    }
     if (state.server?.end > time) {
       if (!state.server.cap)
         throw Error("Provider rate limit fraction permits no request");
@@ -128,20 +164,20 @@ export function quota(
     }
     if (until <= time) {
       if (state.server?.end > time) state.server.count++;
-      state.events.push({ at: time, points, write });
+      state.events.push({ at: time, points, write, bucket });
       return 0;
     }
     if (debug)
       console.error("Waiting for API quota", origin, until - time, "ms");
     return Math.min(until - time, 2147483647);
   }
-  return (method, send) => {
+  return (method, send, path = "") => {
     const task = state.queue.then(async () => {
       for (;;) {
         storage?.acquire(state);
         let delay;
         try {
-          delay = reserve(method);
+          delay = reserve(method, path);
           if (!delay) {
             storage?.persist(state);
             try {

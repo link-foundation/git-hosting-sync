@@ -38,11 +38,15 @@ export function client(
       : undefined;
   // GraphQL also consumes the shared API allowance. Only the inner
   // (host-wide) reservation runs immediately before network dispatch.
-  const graphRequest = (method, send) =>
+  const graphRequest = (method, send, path) =>
     graphql(method, async () => {
-      const { response } = await run(method, async () => ({
-        response: await send(),
-      }));
+      const { response } = await run(
+        method,
+        async () => ({
+          response: await send(),
+        }),
+        path,
+      );
       return response;
     });
   const headers = {
@@ -69,18 +73,22 @@ export function client(
       try {
         const admit =
           graphql && url.pathname.endsWith("/graphql") ? graphRequest : run;
-        response = await admit(method, () => {
-          dispatched = true;
-          return transport(url, {
-            method,
-            headers: data
-              ? { ...headers, "Content-Type": "application/json" }
-              : headers,
-            redirect: "error",
-            signal: AbortSignal.timeout(60000),
-            body: data && JSON.stringify(data),
-          });
-        });
+        response = await admit(
+          method,
+          () => {
+            dispatched = true;
+            return transport(url, {
+              method,
+              headers: data
+                ? { ...headers, "Content-Type": "application/json" }
+                : headers,
+              redirect: "error",
+              signal: AbortSignal.timeout(60000),
+              body: data && JSON.stringify(data),
+            });
+          },
+          url.pathname,
+        );
         if (response.ok) {
           if (raw === "bytes") return { data: await response.arrayBuffer() };
           const content = await response.text();

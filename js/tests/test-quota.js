@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { quota } from "../src/quota.js";
 
-function fixture(config) {
+function fixture(config, origin = "https://example.org") {
   let time = 1800000000000;
   const start = time;
   const clock = {
@@ -16,9 +16,9 @@ function fixture(config) {
     calls.push(time - start);
     return Response.json({}, { headers });
   };
-  const client = () => quota(config, "https://example.org", transport, clock);
-  const call = (headers = {}, method = "GET") =>
-    client()(method, () => transport(headers));
+  const client = () => quota(config, origin, transport, clock);
+  const call = (headers = {}, method = "GET", path) =>
+    client()(method, () => transport(headers), path);
   return { call, calls };
 }
 test("separate clients and concurrent calls consume a shared rolling fifth", async () => {
@@ -102,4 +102,46 @@ test("GitLab anonymous GraphQL reports a per-minute rate for an hourly allowance
     });
   assert.equal(calls[47], 0);
   assert.equal(calls[48], 3600000);
+});
+
+test("GitLab.com sustained, burst and write limits apply before server hints", async () => {
+  const origin = "https://gitlab.com";
+  const project = "/api/v4/projects/team%2Fname";
+  const anonymous = fixture({ dialect: "gitlab" }, origin);
+  for (let i = 0; i < 12; i++) await anonymous.call({}, "GET", project);
+  await anonymous.call({}, "GET", "/api/graphql");
+  await anonymous.call({}, "GET", project);
+  assert.deepEqual(anonymous.calls.slice(-3), [0, 0, 3600000]);
+
+  const config = { dialect: "gitlab", token: true };
+  const traffic = fixture(config, origin);
+  for (let i = 0; i <= 1000; i++) await traffic.call({}, "GET", project);
+  assert.equal(traffic.calls[19], 0);
+  assert.equal(traffic.calls[20], 60000);
+  assert.equal(traffic.calls[1000], 3600000);
+
+  const notes = fixture(config, origin);
+  for (let i = 0; i <= 12; i++)
+    await notes.call({}, "POST", project + "/issues/" + i + "/notes");
+  assert.equal(notes.calls[11], 0);
+  assert.equal(notes.calls[12], 60000);
+
+  const create = fixture(config, origin);
+  for (let i = 0; i <= 40; i++)
+    await create.call({}, "POST", "/api/v4/projects");
+  assert.equal(create.calls[39], 60000);
+  assert.equal(create.calls[40], 86400000);
+});
+
+test("GitLab.com hourly headers are converted only when the counters agree", async () => {
+  const { call, calls } = fixture({ dialect: "gitlab" }, "https://gitlab.com");
+  const headers = {
+    "ratelimit-limit": "1",
+    "ratelimit-observed": "1",
+    "ratelimit-remaining": "59",
+  };
+  await call(headers);
+  await call({ ...headers, "ratelimit-remaining": "1" });
+  await assert.rejects(call(), /permits no request/);
+  assert.deepEqual(calls, [0, 0]);
 });
