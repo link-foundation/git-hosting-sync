@@ -53,3 +53,34 @@ Both runs on eaee808 passed on Dec 28 at 16:38 UTC. The [commit log](Tests-52329
 Each CodeQL job still emitted three warnings. See [commit run](https://github.com/link-foundation/git-hosting-sync/actions/runs/52329919962) lines 775–776, 1624, 2055–2056 and 2904 and [ready run](https://github.com/link-foundation/git-hosting-sync/actions/runs/52329989316) lines 687–688, 1536, 2673–2674 and 3522. With only contents access, the feature endpoint returned 403. The [pinned action](https://github.com/github/codeql-action/blob/536ab0cf61cdc964bbc218ac93b5274e7c297b2c/src/feature-flags.ts#L797-L808) used empty flags, fell back to its bundled CLI and [warned about PR coverage defaults](https://github.com/github/codeql-action/blob/536ab0cf61cdc964bbc218ac93b5274e7c297b2c/src/init.ts#L334-L369).
 
 Grant only the scanning job `security-events: read`, select full queries and opt into PR coverage explicitly. Keep uploads disabled. The template already grants access. The [sixth regression](regressions-before.txt) reproduced the missing permission at eaee808. All [16 focused cases](local-ci.log) passed after the change. To verify on GitHub inspect both new logs for warning and error annotations and check the SARIF steps and pipeline status. The PR links the final runs.
+
+## Whole-tree CodeQL regression
+
+The first green scans were diff-informed. The commit job logged 117 diff ranges across 35 files. With full queries and read access at 6e09abe, the warnings disappeared and the JavaScript scan detected `js/polynomial-redos` at src/git.js line 18 outside the previous diff. Both [commit](https://github.com/link-foundation/git-hosting-sync/actions/runs/52339684513/job/161883675997) and [ready](https://github.com/link-foundation/git-hosting-sync/actions/runs/52339682753/job/161883898950) jobs completed analysis successfully. The SARIF check then failed as intended.
+
+Two overlapping repetitions in the SCP-style pattern allowed each @ to cause another scan for a missing colon. Both archive reads and mirror preparation use that one parser. Use the first path component, find the first possible separator after the username, and look for a colon after at least one host character. This preserves URL schemes, local paths, credential checks and user names containing @.
+
+Reproduce locally on 6e09abe and bd1c43c with the same short, finite inputs. Identical source and target cause an early return via an exception before filesystem or Git activity.
+
+```sh
+node --max-old-space-size=64 --stack-size=512 --input-type=module -e '
+import {mirror} from "./src/git.js";
+import assert from "node:assert/strict";
+for (const count of [1000, 2000, 4000, 8000]) {
+ const name = ".@".repeat(count);
+ const start = performance.now();
+ assert.throws(() => mirror({source:name, target:name}), /identical/);
+ console.log(count, (performance.now()-start).toFixed(3), "ms");
+}'
+```
+
+| Repetitions | Earlier ms | Revised ms |
+| --- | --- | --- |
+| 1000 | 2.603 | 0.735 |
+| 2000 | 7.285 | 0.114 |
+| 4000 | 28.320 | 0.229 |
+| 8000 | 106.357 | 0.862 |
+
+Timings are observations on Node 26.15.1. The CodeQL gate provides the regression check without a machine-dependent speed threshold. All 55,986 strings of length one through six over the six characters `a@:/ .` resolved identically. [Mirror tests](local-mirror.log) cover repeated separators, ordinary SSH remotes, credential rejection, real Git, LFS and snapshot recovery.
+
+On Dec 28 both gates failed at 17:03 UTC. In the [commit log](Tests-52339684513.log.gz) the finding appears at 3846 and the failed gate at 4076. In the [ready log](Tests-52339682753.log.gz) see 4154 and 5337. Each Node version passed 111 tests and 15 library cases before this fix. The gate prevented those passing results from hiding the scanner finding.
