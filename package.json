@@ -1,6 +1,6 @@
 {
   "name": "git-hosting-sync",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Back up and synchronize Git repositories, issues and pull requests across hosting providers",
   "main": "js/src/index.js",
   "type": "module",
