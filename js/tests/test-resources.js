@@ -375,3 +375,130 @@ test("GitHub branch patterns without matching refs retain checks and reject unma
     /actors/,
   );
 });
+
+test("managed projects preserve local choices and map iterations, multi-select and draft edits on replay", async () => {
+  const { digest } = await import("../src/git.js");
+  const state = context();
+  state.save(digest(["project", "repo", "source"]), { id: "dest" });
+  state.save(digest(["project-item", "dest", "s"]), {
+    id: "d",
+    hash: digest(["old", "body"]),
+  });
+  const period = { title: "Week", startDate: "2026-12-28", duration: 7 };
+  const column = { name: "Teams", dataType: "MULTI_SELECT" };
+  const source = {
+    id: "source",
+    title: "Roadmap",
+    fields: [
+      {
+        ...column,
+        id: "a",
+        multiSelectOptions: [{ id: "src", name: "Red", color: "RED" }],
+      },
+      {
+        id: "b",
+        dataType: "ITERATION",
+        name: "Sprint",
+        configuration: {
+          duration: 7,
+          iterations: [{ ...period, id: "srcweek" }],
+        },
+      },
+    ],
+    items: [
+      {
+        id: "s",
+        content: { __typename: "DraftIssue", title: "updated", body: "body" },
+        values: [
+          { field: { name: "Teams", id: "a" }, options: [{ name: "Red" }] },
+          { field: { name: "Sprint", id: "b" }, iterationId: "srcweek" },
+        ],
+      },
+    ],
+  };
+  const rows = {
+    projectsV2: [{ id: "dest", title: "Roadmap" }],
+    fields: [
+      {
+        ...column,
+        id: "x",
+        multiSelectOptions: [
+          { id: "local", name: "Blue", color: "BLUE", description: "" },
+        ],
+      },
+    ],
+    items: [
+      {
+        id: "d",
+        isArchived: true,
+        content: {
+          id: "draft",
+          __typename: "DraftIssue",
+          title: "old",
+          body: "body",
+        },
+      },
+    ],
+    fieldValues: [],
+  };
+  const calls = [];
+  const api = {
+    dialect: "github",
+    http: {
+      call: async (path, method, { query, variables: { input } }) => {
+        if (!input) {
+          const field = query.match(/(\w+)\(first:50/)[1];
+          return {
+            data: {
+              node: {
+                [field]: {
+                  nodes: rows[field],
+                  pageInfo: { hasNextPage: false },
+                },
+              },
+            },
+          };
+        }
+        const op = query.match(/\{ (\w+)\(input:/)[1];
+        calls.push({ op, input });
+        const projectV2Field = input.multiSelectOptions
+          ? {
+              multiSelectOptions: [
+                input.multiSelectOptions[0],
+                { name: "Red", id: "new" },
+              ],
+            }
+          : {
+              name: "Sprint",
+              id: "y",
+              configuration: { iterations: [{ ...period, id: "week" }] },
+            };
+        return { data: { [op]: { projectV2Field } } };
+      },
+    },
+  };
+  await copyProjects(
+    api,
+    { node_id: "r" },
+    { sourceId: "repo", resources: { projects: [source] } },
+    state,
+  );
+  assert.deepEqual(
+    calls.map((c) => c.op),
+    [
+      "updateProjectV2Field",
+      "createProjectV2Field",
+      "unarchiveProjectV2Item",
+      "updateProjectV2DraftIssue",
+      "updateProjectV2ItemFieldValue",
+      "updateProjectV2ItemFieldValue",
+    ],
+  );
+  assert.equal(calls[0].input.multiSelectOptions[0].id, "local");
+  assert.equal(
+    calls[1].input.iterationConfiguration.startDate,
+    period.startDate,
+  );
+  assert.deepEqual(calls[4].input.value, { multiSelectOptionIds: ["new"] });
+  assert.deepEqual(calls[5].input.value, { iterationId: "week" });
+});

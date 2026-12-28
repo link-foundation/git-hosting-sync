@@ -4,17 +4,25 @@ import { digest } from "./git.js";
 const enc = encodeURIComponent;
 const projectFields = `... on ProjectV2FieldCommon { id name dataType }
  ... on ProjectV2SingleSelectField { options { id name color description } }
- ... on ProjectV2IterationField { configuration { iterations { id title startDate duration } completedIterations { id title startDate duration } } }`;
+ ... on ProjectV2MultiSelectField { multiSelectOptions { id name color description } }
+ ... on ProjectV2IterationField { configuration { duration iterations { id title startDate duration } completedIterations { id title startDate duration } } }`;
 const projectItems = `id isArchived type content {
  __typename
  ... on Issue { id number title url repository { id } }
  ... on PullRequest { id number title url repository { id } }
  ... on DraftIssue { id title body }
 }`;
-const values = ["Date", "Number", "Text", "SingleSelect", "Iteration"]
+const values = [
+  "Date",
+  "Number",
+  "Text",
+  "SingleSelect",
+  "MultiSelect",
+  "Iteration",
+]
   .map(
     (t) =>
-      `... on ProjectV2ItemField${t}Value { field { ... on ProjectV2FieldCommon { id name } } ${t === "SingleSelect" ? "name optionId" : t === "Iteration" ? "iterationId title" : t.toLowerCase()} }`,
+      `... on ProjectV2ItemField${t}Value { field { ... on ProjectV2FieldCommon { id name } } ${t === "SingleSelect" ? "name optionId" : t === "MultiSelect" ? "options { id name }" : t === "Iteration" ? "iterationId title" : t.toLowerCase()} }`,
   )
   .join("\n");
 
@@ -102,34 +110,102 @@ async function copyBoard(api, board, { save, ledger, log, dryRun }, key) {
   }
 }
 
+function iterations(field) {
+  const config = field?.configuration;
+  return [
+    ...(config?.completedIterations ?? []),
+    ...(config?.iterations ?? []),
+  ];
+}
+
+const choices = (field) => field?.multiSelectOptions ?? field?.options;
+
 async function copyFields(api, source, target) {
   for (const field of source.fields ?? []) {
     if (
-      target.fields.some((f) => f.name === field.name) ||
-      !["TEXT", "NUMBER", "DATE", "SINGLE_SELECT"].includes(field.dataType)
+      ![
+        "TEXT",
+        "NUMBER",
+        "DATE",
+        "SINGLE_SELECT",
+        "MULTI_SELECT",
+        "ITERATION",
+      ].includes(field.dataType)
     )
       continue;
-    const singleSelectOptions = field.options?.map(
-      ({ name, color, description }) => ({
-        name,
-        color,
-        description: description ?? "",
-      }),
+    const current = target.fields.find((f) => f.name === field.name);
+    if (current && current.dataType !== field.dataType)
+      throw Error("Incompatible project field " + field.name);
+    const options = (choices(field) ?? []).filter(
+      (o) => !choices(current)?.some((old) => old.name === o.name),
     );
+    if (current && !options.length) continue;
+    const input = current
+      ? { fieldId: current.id }
+      : { projectId: target.id, name: field.name, dataType: field.dataType };
+    if (choices(field)) {
+      const property =
+        field.dataType === "MULTI_SELECT"
+          ? "multiSelectOptions"
+          : "singleSelectOptions";
+      // GitHub replaces the option list. Preserve local IDs and selections.
+      input[property] = [
+        ...(choices(current) ?? []),
+        ...options.map(({ name, color, description }) => ({
+          name,
+          color,
+          description: description ?? "",
+        })),
+      ];
+    }
+    if (field.configuration) {
+      const rows = iterations(field).map(({ title, startDate, duration }) => ({
+        title,
+        startDate,
+        duration,
+      }));
+      if (!rows.length) continue;
+      input.iterationConfiguration = {
+        duration: field.configuration.duration,
+        startDate: rows[0].startDate,
+        iterations: rows,
+      };
+    }
     const result = await mutate(
       api,
-      "createProjectV2Field",
-      {
-        projectId: target.id,
-        name: field.name,
-        dataType: field.dataType,
-        singleSelectOptions,
-      },
+      current ? "updateProjectV2Field" : "createProjectV2Field",
+      input,
       `projectV2Field { ${projectFields} }`,
     );
-    target.fields.push(result.projectV2Field);
+    if (current) Object.assign(current, result.projectV2Field);
+    else target.fields.push(result.projectV2Field);
   }
 }
+
+function mappedValue(value, field, source) {
+  if (value.options) {
+    const ids = value.options.map(
+      (o) => choices(field)?.find((f) => f.name === o.name)?.id,
+    );
+    if (ids.some((id) => !id)) throw Error("Unmapped project option");
+    return { multiSelectOptionIds: ids.sort() };
+  }
+  if (value.iterationId) {
+    const original = iterations(
+      source.fields.find((f) => f.id === value.field.id),
+    ).find((i) => i.id === value.iterationId);
+    if (!original) return null;
+    const mapped = iterations(field).find(
+      (i) => i.title === original.title && i.startDate === original.startDate,
+    );
+    return mapped ? { iterationId: mapped.id } : null;
+  }
+  const option = field.options?.find((o) => o.name === value.name);
+  if (option) return { singleSelectOptionId: option.id };
+  const scalar = ["text", "number", "date"].find((k) => value[k] != null);
+  return scalar ? { [scalar]: value[scalar] } : null;
+}
+
 async function copyItems(api, data, source, target, { save, ledger, log }) {
   const projectId = target.id;
   for (const item of source.items ?? []) {
@@ -140,6 +216,32 @@ async function copyItems(api, data, source, target, { save, ledger, log }) {
       continue;
     }
     let current = target.items.find((i) => i.id === ledger[key]?.id);
+    if (current?.isArchived && !item.isArchived)
+      await mutate(
+        api,
+        "unarchiveProjectV2Item",
+        { projectId, itemId: current.id },
+        "item { id }",
+      );
+    if (current && content.__typename === "DraftIssue") {
+      const draft = current.content;
+      const hash = digest([content.title, content.body]);
+      if (
+        draft?.__typename !== "DraftIssue" ||
+        (digest([draft.title, draft.body]) !== hash &&
+          ledger[key].hash !== digest([draft.title, draft.body]))
+      ) {
+        log("preserve edited project draft " + current.id);
+      } else if (ledger[key].hash !== hash) {
+        await mutate(
+          api,
+          "updateProjectV2DraftIssue",
+          { draftIssueId: draft.id, title: content.title, body: content.body },
+          "draftIssue { id }",
+        );
+        save(key, { id: current.id, hash });
+      }
+    }
     if (!current) {
       if (content.__typename === "DraftIssue") {
         const { title, body } = content;
@@ -173,24 +275,21 @@ async function copyItems(api, data, source, target, { save, ledger, log }) {
             )
           ).item;
       }
-      save(key, { id: current.id });
+      save(key, {
+        id: current.id,
+        hash: digest([content.title, content.body]),
+      });
     }
     for (const value of item.values) {
       const field = target.fields.find((f) => f.name === value.field?.name);
       if (!field) continue;
-      const option = field.options?.find((o) => o.name === value.name);
-      const scalar = ["text", "number", "date"].find((k) => value[k] != null);
-      const next = option
-        ? { singleSelectOptionId: option.id }
-        : scalar
-          ? { [scalar]: value[scalar] }
-          : null;
-      if (!next) continue;
+      const next = mappedValue(value, field, source);
+      if (!next) {
+        log("archive only field " + field.name);
+        continue;
+      }
       const old = current.values?.find((v) => v.field?.id === field.id);
-      if (
-        old &&
-        (option ? old.optionId === option.id : old[scalar] === value[scalar])
-      )
+      if (old && digest(mappedValue(old, field, target)) === digest(next))
         continue;
       await mutate(
         api,
