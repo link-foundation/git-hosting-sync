@@ -14,7 +14,7 @@ import { syncWiki } from "../src/resources.js";
 
 test(
   process.env.VERIFY_ARCHIVE
-    ? "Real GitHub archive restored twice on private loopback Forgejo"
+    ? "Real hosting archive restored twice on private loopback Forgejo"
     : "Forgejo to Forgejo over HTTP with a private issue, native PR, replay and duplicate repair",
   { timeout: 90000 },
   async (t) => {
@@ -291,7 +291,7 @@ LEVEL = Error
   },
 );
 
-// Optional acceptance run against a real local archive from examples/backup.lino.
+// Optional acceptance run against a real local archive from examples/backup.lino or examples/gitlab-backup.json.
 // No hosted write credentials or remote repository creation are needed.
 async function verifyArchive(archive, base, root, git, api) {
   const config = {
@@ -324,6 +324,17 @@ async function verifyArchive(archive, base, root, git, api) {
       Object.fromEntries(refs.map((line) => line.split("\t").reverse())),
       manifest.refs,
     );
+    if (manifest.resources.provider === "gitlab") {
+      const rules = await api(dst + "/branch_protections");
+      assert.equal(rules.length, 1);
+      assert.equal(rules[0].rule_name, "main");
+      assert.equal(
+        rules[0].enable_push,
+        false,
+        "Maintainer-only pushes must not become general writes",
+      );
+      console.log("Verified restricted direct pushes on main");
+    }
     const issues = await api(dst + "/issues?type=issues&state=all&limit=50");
     const pulls = await api(dst + "/pulls?state=all&limit=50");
     const records = issues.concat(pulls);
@@ -340,7 +351,7 @@ async function verifyArchive(archive, base, root, git, api) {
       assert.equal(pulls.includes(item), record.type === "pull" && !historical);
       assert.deepEqual(
         item.labels.map((r) => r.name).sort(),
-        record.raw.labels.map((r) => r.name).sort(),
+        record.raw.labels.map((r) => r.name ?? r).sort(),
       );
       const rows = await api(
         dst + "/issues/" + item.number + "/comments?limit=50",
@@ -372,7 +383,7 @@ async function verifyArchive(archive, base, root, git, api) {
       issues.length,
       "issues,",
       pulls.length,
-      "native pull request and",
+      "native pull requests and",
       replies,
       "replies",
     );

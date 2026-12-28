@@ -59,6 +59,20 @@ function actors(value) {
   };
 }
 
+// Only GitLab's Developer role permits ordinary writers to push. A
+// maintainer-only grant has no portable equivalent. When translating it
+// prefer a PR-only branch over granting direct access to every writer.
+function directPush(row, dialect) {
+  if (dialect === "gitlab") return gitlab(row).push_access_level === 30;
+  if (dialect === "forgejo")
+    return !!row.enable_push && !row.enable_push_whitelist;
+  return (
+    !row.required_pull_request_reviews &&
+    !row.restrictions &&
+    !enabled(row.lock_branch)
+  );
+}
+
 function github(row, dialect) {
   const checks = row.required_status_checks;
   const reviews = row.required_pull_request_reviews;
@@ -104,6 +118,21 @@ function github(row, dialect) {
         contexts: row.status_check_contexts,
       };
   }
+  if (dialect === "gitlab" || dialect === "forgejo") {
+    if (!directPush(row, dialect)) {
+      common.required_pull_request_reviews ??= {
+        required_approving_review_count: 0,
+      };
+      common.enforce_admins = true;
+      common.allow_force_pushes = false;
+    }
+    if (dialect === "gitlab" && row.code_owner_approval_required) {
+      common.required_pull_request_reviews = {
+        required_approving_review_count: 1,
+        require_code_owner_reviews: true,
+      };
+    }
+  }
   return common;
 }
 
@@ -138,11 +167,13 @@ function forge(row, dialect) {
   }
   const count =
     row.required_pull_request_reviews?.required_approving_review_count;
+  const push = directPush(row, dialect);
   return {
     branch_name: row.name,
     rule_name: row.name,
-    enable_push: !count && !row.restrictions,
-    enable_force_push: enabled(row.allow_force_pushes ?? row.allow_force_push),
+    enable_push: push,
+    enable_force_push:
+      push && enabled(row.allow_force_pushes ?? row.allow_force_push),
     required_approvals: count ?? 0,
     enable_status_check: !!row.required_status_checks,
     status_check_contexts: row.required_status_checks?.contexts ?? [],
@@ -200,9 +231,14 @@ export async function applySettings(api, repo, data, config, log) {
         row.ruleset;
       if (
         bypass_actors?.length &&
-        data.repo.owner?.node_id !== repo.owner?.node_id
+        (!api.origin ||
+          data.resources.origin !== api.origin ||
+          !repo.owner?.node_id ||
+          data.repo.owner?.node_id !== repo.owner.node_id)
       )
-        throw Error("Map ruleset bypass actors before changing owners");
+        throw Error(
+          "Map ruleset bypass actors before changing hosts or owners",
+        );
       body = { name, target, enforcement, bypass_actors, conditions, rules };
     } else if (row.ruleset || (row.kind && dialect !== "bitbucket")) {
       log("archive only protection " + name);

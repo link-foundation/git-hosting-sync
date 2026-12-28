@@ -1,0 +1,13 @@
+Verified restricted direct pushes on main
+Pass 1 verified 1 refs, 3 issues, 0 native pull requests and 7 replies
+Verified restricted direct pushes on main
+Pass 2 verified 1 refs, 3 issues, 0 native pull requests and 7 replies
+✔ Real hosting archive restored twice on private loopback Forgejo (7764.321753ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7820.444211

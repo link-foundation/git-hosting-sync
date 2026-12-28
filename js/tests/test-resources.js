@@ -603,3 +603,118 @@ test("GitLab project snippet discussions retain parentage and fail on incomplete
   thread.notes[1].body = null;
   await assert.rejects(readSnippets(api), /Incomplete GitLab discussion/);
 });
+
+test("cross-host protection never expands restricted pushes to all writers", async () => {
+  async function translate(provider, dialect, rule) {
+    let payload;
+    await applySettings(
+      {
+        dialect,
+        base: "/r",
+        http: {
+          list: async () => [],
+          call: async (_, method, body) => {
+            assert.ok(method);
+            payload = body;
+          },
+        },
+      },
+      {},
+      {
+        repo: {},
+        resources: { provider, branches: [{ name: "main", ...rule }] },
+      },
+      {},
+      quiet,
+    );
+    return payload;
+  }
+  for (const level of [40, 0, undefined]) {
+    const rule = {
+      push_access_levels: level == null ? [] : [{ access_level: level }],
+      allow_force_push: true,
+    };
+    const forge = await translate("gitlab", "forgejo", rule);
+    assert.equal(forge.enable_push, false);
+    assert.equal(forge.enable_force_push, false);
+    const hub = await translate("gitlab", "github", rule);
+    assert.equal(
+      hub.required_pull_request_reviews.required_approving_review_count,
+      0,
+    );
+    assert.equal(hub.enforce_admins, true);
+    assert.equal(hub.allow_force_pushes, false);
+  }
+  const codeOwners = await translate("gitlab", "github", {
+    push_access_levels: [{ access_level: 40 }],
+    code_owner_approval_required: true,
+  });
+  assert.deepEqual(codeOwners.required_pull_request_reviews, {
+    require_code_owner_reviews: true,
+    required_approving_review_count: 1,
+  });
+  const ordinary = await translate("gitlab", "forgejo", {
+    push_access_levels: [{ access_level: 30 }],
+  });
+  assert.equal(ordinary.enable_push, true);
+  for (const target of ["github", "forgejo"])
+    await assert.rejects(
+      translate("gitlab", target, {
+        push_access_levels: [{ user_id: 1, access_level: 30 }],
+      }),
+      /principals/,
+    );
+  const zero = await translate("github", "forgejo", {
+    required_pull_request_reviews: { required_approving_review_count: 0 },
+  });
+  assert.equal(zero.enable_push, false);
+  const protectedBranch = await translate("forgejo", "github", {
+    enable_push: true,
+    enable_push_whitelist: true,
+  });
+  assert.ok(protectedBranch.required_pull_request_reviews);
+  assert.equal(protectedBranch.enforce_admins, true);
+});
+
+test("ruleset bypass actors require a known matching GitHub host and owner", async () => {
+  const origin = "https://api.github.com";
+  const repo = { owner: { node_id: "owner" } };
+  const ruleset = {
+    name: "main",
+    target: "branch",
+    bypass_actors: [
+      { actor_id: 123, actor_type: "Team", bypass_mode: "always" },
+    ],
+  };
+  const resources = {
+    provider: "github",
+    origin,
+    branches: [{ name: "main", ruleset }],
+  };
+  const calls = [];
+  const api = {
+    dialect: "github",
+    origin,
+    base: "/repos/o/r",
+    http: { list: async () => [], call: async (...args) => calls.push(args) },
+  };
+  for (const [target, source, host] of [
+    [{}, {}, origin],
+    [repo, repo, "https://other.example"],
+    [repo, repo, undefined],
+  ]) {
+    await assert.rejects(
+      applySettings(
+        api,
+        target,
+        { repo: source, resources: { ...resources, origin: host } },
+        {},
+        quiet,
+      ),
+      /bypass actors/,
+    );
+  }
+  assert.equal(calls.length, 0);
+  await applySettings(api, repo, { repo, resources }, {}, quiet);
+  assert.deepEqual(calls[0][2].bypass_actors, ruleset.bypass_actors);
+});
