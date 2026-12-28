@@ -1,0 +1,151 @@
+
+> git-hosting-sync@0.1.0 test
+> node test-lib.js && node --test --test-concurrency=1 experiments/test-*.js
+
+Running tests for lib.js...
+
+✅ Test 1: GitHub Pages repository
+✅ Test 2: Dot to dash transformation
+✅ Test 3: Special characters replacement
+✅ Test 4: Numeric prefix should be preserved
+✅ Test 5: Empty string fallback
+✅ Test 6: Existing dashes preserved
+✅ Test 7: Leading/trailing dashes preserved
+✅ Test 8: Consecutive dashes preserved
+✅ Test 9: Valid name unchanged
+✅ Test 10: Underscores preserved
+✅ Test 11: All numeric name preserved
+✅ Test 12: Numeric suffix preserved
+✅ Test 13: Cyrillic letters and digits preserved
+✅ Test 14: Letter case preserved
+✅ Test 15: Each unsupported character replaced without collapsing dashes
+
+=== Test Summary ===
+Total: 15
+Passed: 15
+Failed: 0
+✅ All tests passed!
+["fixture",null,null,null]
+✔ a workflow renamed to documentation still runs workflow and code checks (50.898334ms)
+✔ production pushes skip same-SHA greens and always audit and test (43.886416ms)
+✔ markdown-only ready checks remain cheap, shell and sample scripts are executable inputs (77.614834ms)
+✔ an executable placeholder never bypasses validation (43.334834ms)
+✔ workflow runs on main and PRs receive no unconditional credential warnings (0.709833ms)
+✔ quality rejects inconsistent lock metadata, shell overflow and moved production files without a fragment (264.400416ms)
+✔ pipeline status covers every job and rejects unexplained skips, failures and cancellations (0.655666ms)
+✔ security gate rejects missing reports, unsuccessful analyses and findings (0.326625ms)
+✔ offline release publishes once, recovers a missing GitHub release and refuses unaudited dependencies (763.650626ms)
+✔ issue-era CLI reproduces the dotted-name HTTP 422 (156.227959ms)
+✔ current CLI creates the issue repository after a 404 using normalized title and alias (74.751625ms)
+✔ existing normalized repository is skipped without a creation request (85.903375ms)
+✔ 404 responses without the Axios status shortcut still allow creation (65.773583ms)
+✔ distinct valid hyphenated names each get their own repository (72.928834ms)
+✔ numeric aliases and repository metadata survive the creation request (66.387667ms)
+✔ forbidden lookup aborts without attempting to create a repository (60.563542ms)
+✔ network errors are reported without requiring an HTTP response (63.409792ms)
+✔ creation 422 reports server details with verbose payload logging disabled by default (77.402875ms)
+✔ debug mode logs the actual creation payload without the access token (73.334083ms)
+Issue "Fixed" already exists in repository r. Skipping creation.
+Rate limit: 100/undefined, resets at Invalid Date
+Creating issue "New" in repository r...
+Issue "New" in repository r is created.
+Issue "New" already exists in repository r. Skipping creation.
+✔ replaying a closed or repeated source issue never creates a second copy (17.638917ms)
+✔ a real mirror preserves refs, history and destination-only work unless exact is requested (269.770542ms)
+✔ LFS backups transfer the object behind the pointer (247.957417ms)
+✔ a snapshot larger than the Git command output buffer can be restored (859.399667ms)
+✔ all pages of organization repositories, including private repositories, and owner filtering (17.73625ms)
+✔ do not leak credentials on foreign pagination or treat errors as missing repositories (1.433959ms)
+✔ GitLab resolves nested namespaces and uses local merge request IDs for notes and updates (1.955917ms)
+✔ github compatible user, issue and PR endpoints (0.673083ms)
+✔ forgejo compatible user, issue and PR endpoints (0.557583ms)
+✔ codeberg compatible user, issue and PR endpoints (0.387792ms)
+✔ gitverse compatible user, issue and PR endpoints (0.456375ms)
+✔ gitcode compatible user, issue and PR endpoints (0.626ms)
+✔ gitee compatible user, issue and PR endpoints (0.601875ms)
+✔ crada compatible user, issue and PR endpoints (0.47175ms)
+✔ GitFlic HAL issue pagination, alias normalization and discussions (0.556041ms)
+✔ Bitbucket Cloud follows next and enumerates all pull states (0.989208ms)
+✔ Radicle HTTP delegate discovery, issue comments and patch revisions (0.599541ms)
+✔ GitFlic preserves nested review notes and uses authenticated actor identity (0.291417ms)
+✔ GitHub deletes a confirmed duplicate by its global ID and propagates GraphQL errors (0.190708ms)
+✔ Azure Repos reads full PR descriptions, threads and linked work items only (0.829209ms)
+✔ a host ignoring pagination cannot produce an unbounded inventory (0.260667ms)
+✔ Forgejo can return null reactions, but an absent or malformed response never authorizes removal (0.325041ms)
+✔ SourceCraft uses repository slugs, separate Git endpoint and short opaque pages (0.555292ms)
+✔ SourceCraft archives issue links, attachment metadata, fork branches, inline notes and reviewers (0.832875ms)
+✔ SourceCraft closes issues, publishes PRs and comments, and guards replies and attachments (0.672375ms)
+✔ anonymous GitLab uses public GraphQL for REST-restricted notes and retains numeric identities (0.6465ms)
+✔ incomplete GitLab public notes stop the backup and credentials never silently downgrade (0.6285ms)
+✔ GitLab public labels, milestones and release collections include paginated asset links (0.763ms)
+✔ GitHub reuses labels, resolves milestone numbers and preserves local changes on replay (0.713333ms)
+✔ GitLab appends labels and references destination milestone IDs on merge requests (0.349417ms)
+✔ Forgejo dry runs plan labels without creating them, and writes use numeric IDs (0.346083ms)
+✔ github automatically merges divergent source commits (599.386ms)
+✔ github backs up commits and stashes work before resetting a divergent branch (675.574584ms)
+✔ github stops on divergence when recovery is disabled (387.914875ms)
+✔ github never resets or pushes after a failed stash (339.804542ms)
+✔ github can prompt for a manual retry on divergence (279.486666ms)
+✔ github rejects unknown recovery strategies (244.879833ms)
+✔ gitflic automatically merges divergent source commits (474.206542ms)
+✔ gitflic backs up commits and stashes work before resetting a divergent branch (625.487584ms)
+✔ gitflic stops on divergence when recovery is disabled (299.537709ms)
+✔ gitflic never resets or pushes after a failed stash (350.43975ms)
+✔ gitflic can prompt for a manual retry on divergence (281.516126ms)
+✔ gitflic rejects unknown recovery strategies (331.651709ms)
+✔ github stops before pushing any branch or tag when a pull retry is declined (345.059584ms)
+✔ github retries the failed pull until the latest source tip can be pushed (576.978625ms)
+✔ gitflic stops before pushing any branch or tag when a pull retry is declined (402.752125ms)
+✔ gitflic retries the failed pull until the latest source tip can be pushed (522.665375ms)
+✔ pre-fix GitHub CLI aborts the migration on an empty repository (613.458459ms)
+✔ GitHub CLI skips empty repositories and continues the migration (810.789458ms)
+✔ GitHub CLI pushes commits added to the source after an empty clone (543.429209ms)
+✔ GitHub CLI pushes repositories without tags (584.948125ms)
+✔ pre-fix GitFlic CLI aborts with an undefined variable on an empty repository (638.218001ms)
+✔ GitFlic CLI skips empty repositories and continues the migration (391.907333ms)
+✔ GitFlic CLI pushes branches and tags under the normalized name (611.502584ms)
+✔ push failures report the GitFlic repository name instead of a ReferenceError (525.58825ms)
+✔ previous draft reproduces the missing-upstream failure instead of fixing the rejected push (500.621459ms)
+✔ adding an explicit remote to the previous draft still fails on divergent histories with ff-only (503.565334ms)
+✔ retry fast-forwards the exact target branch after origin replacement removed upstream (631.946501ms)
+✔ retry merges divergent histories and preserves both tips despite pull.ff and pull.rebase defaults (704.468209ms)
+✔ the exact non-fast-forward rejection from issue #2 also triggers synchronization (726.780167ms)
+✔ a later migration still imports new source commits after merging target history locally (1086.905875ms)
+✔ conflicting source changes on a later migration also stop safely (844.686001ms)
+✔ declining retry leaves both branch histories unchanged (528.186417ms)
+✔ conflicting histories stop safely and abort the attempted merge (662.09925ms)
+✔ unrelated target history fails without overwriting commits or retrying the unchanged push (597.907376ms)
+✔ recovery leaves uncommitted local changes untouched (252.886416ms)
+✔ recovery does not abort a merge that was already in progress (265.432875ms)
+✔ other push errors retain retry behavior without pulling from the target (587.99875ms)
+✔ closed issue, source edits, comment updates and removed markers on the destination (1.793ms)
+✔ auto-fix removes only verified pristine copies, rechecking activity before deletion (0.417083ms)
+✔ auto-fix also removes clean duplicate comments while preserving edits (0.758041ms)
+✔ native PR lifecycle, replay of review text and archival fallback for forks and merged PRs (0.235084ms)
+✔ adopt historical attribution and never match by title alone (0.120666ms)
+✔ resume an interrupted close and avoid rewriting unchanged identities (0.300792ms)
+✔ do not remove a duplicate comment with a reaction (0.099292ms)
+✔ a foreign copy of a marker must never attract mirrored comments (0.059542ms)
+✔ repair untouched duplicates from the previous pass when the source changes (0.178166ms)
+✔ retain the last clean comment when the canonical edit did not stick (0.123792ms)
+✔ release takes the largest bump, or recovers without a bump (0.838042ms)
+✔ only trusted release jobs can request OIDC and manual runs default to checks (11.83425ms)
+✔ preflight reports manual bootstrap steps before requesting any OIDC credentials (14.165625ms)
+✔ trusted publisher checks npm exchange without publishing or storing credentials (1.548167ms)
+✔ preflight distinguishes malformed registry data and outages from missing setup (1.628208ms)
+✔ recovery accepts only the intended npm version and a public stable release (0.164792ms)
+✔ CLI, dry run and consecutive polling passes over renamed repositories (1227.928917ms)
+✔ reject alias collisions, source overlap and ambiguous destructive switches before any write (1.572125ms)
+✔ real Git and mocked GitHub to Forgejo sync creates once, records a snapshot and survives replay (376.187625ms)
+✔ restore a private issue and reply from a Git-only backup without copying its archive branch (127.820875ms)
+✔ SourceCraft private issues and unpublished comments cannot be restored publicly (19.775917ms)
+✔ restore the snapshot ref set without unrelated backup branches, even in exact mode (125.849917ms)
+✔ resuming with a fresh cache appends to the same archive and rejects a different source (167.737666ms)
+ℹ tests 110
+ℹ suites 0
+ℹ pass 110
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 25576.607011

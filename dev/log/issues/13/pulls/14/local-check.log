@@ -1,0 +1,11 @@
+
+> git-hosting-sync@0.1.0 check
+> eslint . --max-warnings=0 && prettier --check "**/*.{js,mjs,cjs}" ".github/**/*.{yml,yaml}" && node scripts/quality.js && node scripts/release.js pack
+
+Checking formatting...
+All matched files use Prettier code style!
+Tarball 41699 bytes. Largest files [
+  { path: 'README.md', size: 17653, mode: 420 },
+  { path: 'src/reconcile.js', size: 11923, mode: 420 },
+  { path: 'src/tracker.js', size: 11667, mode: 420 }
+]
