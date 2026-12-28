@@ -17,6 +17,21 @@ const run = (bin, ...args) =>
 const git = (...args) => run("git", ...args);
 const levels = ["major", "minor", "patch"];
 
+export function validatePackage() {
+  const pkg = manifest();
+  const lock = JSON.parse(read("package-lock.json"));
+  if (
+    pkg.name !== "git-hosting-sync" ||
+    !/^\d+\.\d+\.\d+$/.test(pkg.version) ||
+    ![2, 3].includes(lock.lockfileVersion) ||
+    [lock, lock.packages?.[""]].some(
+      (value) => value?.name !== pkg.name || value.version !== pkg.version,
+    )
+  )
+    throw Error("Inconsistent package and lock metadata");
+  return pkg;
+}
+
 export function changes() {
   if (!existsSync(".changeset")) return [];
   return readdirSync(".changeset")
@@ -26,7 +41,7 @@ export function changes() {
       if (!/^[\w-]+\.md$/.test(name)) throw Error("Invalid changeset filename");
       const file = ".changeset/" + name;
       const match = read(file).match(
-        /^---\s+"git-hosting-sync": (patch|minor|major)\s+---\s+([\s\S]+)/,
+        /^---\r?\n"git-hosting-sync": (patch|minor|major)\r?\n---\r?\n([\s\S]+)/,
       );
       if (!match?.[2].trim()) throw Error("Invalid changeset " + file);
       return { file, level: match[1], summary: match[2].trim() };

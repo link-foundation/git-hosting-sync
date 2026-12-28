@@ -1,0 +1,202 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  rmSync,
+  renameSync,
+  cpSync,
+  symlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { parse } from "yaml";
+
+const workflow = parse(readFileSync(".github/workflows/test.yml", "utf8"));
+function repository(t) {
+  const cwd = mkdtempSync(join(tmpdir(), "ci-scope-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const write = (file, text) => writeFileSync(join(cwd, file), text);
+  const git = (...args) =>
+    execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "test");
+  git("config", "user.email", "test@example.com");
+  const commit = () => {
+    git("add", "-A");
+    git("commit", "-qm", "fixture");
+    return git("rev-parse", "HEAD");
+  };
+  mkdirSync(join(cwd, ".github/workflows"), { recursive: true });
+  write(".github/workflows/old.yml", "name: old\n");
+  write("index.js", "export default 0;\n");
+
+  writeFileSync(join(cwd, "gh"), '#!/bin/sh\nprintf "%s\\n" "$GREENS"\n', {
+    mode: 0o755,
+  });
+  const base = commit();
+  git("update-ref", "refs/remotes/origin/main", base);
+  const detect = (options = {}) => {
+    const output = join(cwd, ".git", "output");
+    write(".git/output", "");
+    execFileSync("bash", [resolve("scripts/changes.sh")], {
+      cwd,
+      env: {
+        ...process.env,
+        PATH: cwd + ":" + process.env.PATH,
+        GITHUB_EVENT_NAME: "pull_request",
+        BASE_BRANCH: "main",
+        ACTION: "synchronize",
+        GITHUB_OUTPUT: output,
+        GITHUB_REPOSITORY: "a/b",
+        ...options,
+      },
+    });
+    return Object.fromEntries(
+      readFileSync(output, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => line.split("=")),
+    );
+  };
+  return { cwd, write, commit, base, detect, git };
+}
+test("a workflow renamed to documentation still runs workflow and code checks", (t) => {
+  const { cwd, commit, detect } = repository(t);
+  renameSync(join(cwd, ".github/workflows/old.yml"), join(cwd, "old.md"));
+  commit();
+  const result = detect();
+  assert.equal(result.workflow, "true");
+  assert.equal(result.code, "true");
+  assert.equal(result.full, "false");
+});
+test("production pushes skip same-SHA greens and always audit and test", (t) => {
+  const { base, write, commit, detect } = repository(t);
+  write("README.md", "# Docs");
+
+  const before = commit();
+  write("README.md", "# More docs");
+  const head = commit();
+  const options = {
+    GITHUB_EVENT_NAME: "push",
+    BEFORE: before,
+    GREENS: head + "\n" + base,
+  };
+  const result = detect(options);
+  assert.equal(result.base, base);
+  assert.equal(result.code, "true");
+  assert.equal(result.full, "true");
+  assert.equal(detect({ ...options, GREENS: "" }).workflow, "true");
+});
+test("markdown-only ready checks remain cheap, shell and sample scripts are executable inputs", (t) => {
+  const { write, commit, detect, cwd } = repository(t);
+
+  write("README.md", "docs");
+  commit();
+  assert.equal(detect({ ACTION: "ready_for_review" }).code, "false");
+  mkdirSync(join(cwd, "experiments"));
+  write("experiments/sample-test.js", "bad syntax");
+  commit();
+  assert.equal(detect().code, "true");
+  write("check.sh", "exit 1");
+  commit();
+  assert.equal(detect().workflow, "true");
+});
+test("workflow runs on main and PRs receive no unconditional credential warnings", () => {
+  assert.deepEqual(workflow.on.push.branches, ["main"]);
+  assert.doesNotMatch(
+    JSON.stringify(workflow),
+    /::warning::Verify the transfer/,
+  );
+  const audit = workflow.jobs.fast.steps.find((step) =>
+    step.run?.includes("npm audit"),
+  );
+  assert.ok(audit && !audit.if);
+});
+test("quality rejects inconsistent lock metadata, shell overflow and moved production files without a fragment", (t) => {
+  const { cwd, write, commit, git } = repository(t);
+  git("rm", "-q", ".github/workflows/old.yml");
+  for (const path of [
+    "scripts",
+    "package.json",
+    "package-lock.json",
+    "CHANGELOG.md",
+  ])
+    cpSync(path, join(cwd, path), { recursive: true });
+  write(
+    "README.md",
+    "## Installation\n## Synchronization\n## Tests\n## Publishing\n",
+  );
+  symlinkSync(resolve("node_modules"), join(cwd, "node_modules"), "dir");
+  const base = commit();
+  const quality = () =>
+    spawnSync(process.execPath, ["scripts/quality.js"], {
+      cwd,
+      env: {
+        ...process.env,
+        GITHUB_EVENT_NAME: "pull_request",
+        COMPARE_BASE: base,
+      },
+      encoding: "utf8",
+    });
+  const clean = quality();
+  assert.equal(clean.status, 0, clean.stderr);
+  const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+  lock.packages[""].version = "9.0.0";
+  write("package-lock.json", JSON.stringify(lock));
+  assert.match(quality().stderr, /lock metadata/i);
+  git("restore", "package-lock.json");
+  write("long.sh", "echo ok\n" + "\n".repeat(1000));
+  git("add", "long.sh");
+  assert.match(quality().stderr, /Oversize long.sh/);
+  git("rm", "-qf", "long.sh");
+  git("mv", "index.js", "archive.md");
+  commit();
+  assert.match(quality().stderr, /Add a new .changeset/);
+});
+
+import { verify } from "../scripts/status.js";
+import { verifyReport } from "../scripts/security.js";
+test("pipeline status covers every job and rejects unexplained skips, failures and cancellations", () => {
+  const jobs = workflow.jobs;
+  const names = Object.keys(jobs).filter((name) => name !== "status");
+  assert.deepEqual(jobs.status.needs.toSorted(), names.toSorted());
+  const all = Object.fromEntries(
+    names.map((name) => [name, { result: "success" }]),
+  );
+  all.detect.outputs = { code: "true", workflow: "false", full: "true" };
+  verify(all, "push", "", true);
+  for (const name of names) {
+    for (const result of ["skipped", "failure", "cancelled"]) {
+      assert.throws(() =>
+        verify({ ...all, [name]: { ...all[name], result } }, "push", "", true),
+      );
+    }
+  }
+  all.preflight.result = all.release.result = "skipped";
+  verify(all, "schedule", "", false);
+  verify(all, "workflow_dispatch", "", false);
+  all.full.result = "skipped";
+  assert.throws(() => verify(all, "pull_request", "ready_for_review", false));
+  all.detect.outputs.full = "false";
+  verify(all, "pull_request", "synchronize", false);
+  all.detect.outputs.code = "false";
+  all.security.result = "skipped";
+  verify(all, "pull_request", "synchronize", false);
+  delete all.detect.outputs.code;
+  assert.throws(() => verify(all, "pull_request", "synchronize", false));
+});
+test("security gate rejects missing reports, unsuccessful analyses and findings", () => {
+  const run = { tool: { driver: { name: "CodeQL" } }, results: [] };
+  const report = { version: "2.1.0", runs: [run] };
+  verifyReport(report);
+  assert.throws(() => verifyReport({ ...report, runs: [] }));
+  run.invocations = [{ executionSuccessful: false }];
+  assert.throws(() => verifyReport(report));
+  run.invocations[0].executionSuccessful = true;
+  run.results.push({ ruleId: "fixture" });
+  assert.throws(() => verifyReport(report));
+});
