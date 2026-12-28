@@ -1,4 +1,4 @@
-import { gitlabNotes, gitlabComment } from "./gitlab.js";
+import { gitlabNotes, gitlabComment, publicReader } from "./gitlab.js";
 import { join } from "node:path";
 import { digest, initializeBackup, mirror } from "./git.js";
 const enc = encodeURIComponent;
@@ -24,11 +24,11 @@ function contents(bytes) {
   return { content: Buffer.from(bytes).toString("base64"), encoding: "base64" };
 }
 
-async function detail(api, id) {
+async function detail(api, id, personal) {
   const { base, notes, gh } = routes(api);
   const { call, list, raw } = api.http;
-  const path = base + "/" + enc(id);
-  const row = await call(path);
+  const path = (personal ? "/snippets" : base) + "/" + enc(id);
+  const row = personal?.row ?? (await call(path));
   const files = [];
   if (gh) {
     if (row.truncated) throw Error("Gist file inventory truncated: " + id);
@@ -64,7 +64,7 @@ async function detail(api, id) {
       api.http.bytes
         ? contents(await api.http.bytes(path))
         : { content: await raw(path) };
-    for (const file of row.files ?? []) {
+    for (const file of row.files ?? row.blobs?.nodes ?? []) {
       const name = file.path ?? file.file_path;
       files.push({
         name,
@@ -83,10 +83,39 @@ async function detail(api, id) {
     raw: row,
     title: row.title ?? files[0].name,
     description: row.description ?? "",
-    public: gh ? row.public : row.visibility === "public",
+    public: gh
+      ? row.public
+      : (row.visibility ?? row.visibilityLevel) === "public",
     files,
-    comments: gh ? await list(path + notes) : await gitlabNotes(list, path),
+    comments: personal
+      ? personal.comments
+      : gh
+        ? await list(path + notes)
+        : await gitlabNotes(list, path),
   };
+}
+
+// GitLab's project endpoints exclude personal snippets. GraphQL exposes
+// the complete file inventory and threads even for accounts without projects.
+export async function personalSnippets(api) {
+  const reader = publicReader(api.http.call, new URL(api.graphql, api.origin));
+  const rows = await reader.personalSnippets(api.userId);
+  const results = [];
+  for (const row of rows) {
+    const id = row?.id?.match(/^gid:\/\/gitlab\/PersonalSnippet\/(\d+)$/)?.[1];
+    if (
+      !id ||
+      row.author?.username !== api.owner ||
+      row.blobs?.pageInfo?.hasNextPage !== false ||
+      !row.blobs.nodes?.length ||
+      row.blobs.nodes.some((file) => !file?.path)
+    )
+      throw Error("Unexpected personal snippet or incomplete file inventory");
+    const notes = await reader.notes({ type: "snippet", id: row.id });
+    const comments = notes.map((note) => ({ ...note.raw, id: note.number }));
+    results.push(await detail(api, id, { row, comments }));
+  }
+  return results;
 }
 
 export async function readSnippets(api) {
@@ -110,7 +139,10 @@ export async function readSnippets(api) {
 // Reject absolute paths, remote helpers and unexpected origins from the API.
 export function backupSnippetHistory(api, snippets, dir, dryRun) {
   for (const item of snippets) {
-    const source = item.raw.git_pull_url ?? item.raw.http_url_to_repo;
+    const source =
+      item.raw.git_pull_url ??
+      item.raw.http_url_to_repo ??
+      item.raw.httpUrlToRepo;
     if (!source) continue;
     const url = new URL(source);
     const expected =

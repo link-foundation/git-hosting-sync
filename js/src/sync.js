@@ -17,7 +17,11 @@ import {
 import { resolve, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { endpoint, isPrivate, validPart } from "./providers.js";
-import { readSnippets, backupSnippetHistory } from "./snippets.js";
+import {
+  personalSnippets,
+  readSnippets,
+  backupSnippetHistory,
+} from "./snippets.js";
 import {
   initializeBackup,
   digest,
@@ -276,35 +280,43 @@ export async function sync(config, { transport, log = console.log } = {}) {
       rmSync(lock, { recursive: true });
     }
   }
-  // Gists belong to a user, even if the account has no repositories.
+  // User snippets exist even if the account has no repositories.
   const account =
     config.backup &&
     config.snippets !== false &&
-    from.dialect === "github" &&
+    (from.dialect === "github" ||
+      (from.dialect === "gitlab" &&
+        !config.source.repo &&
+        !config.source.repositories)) &&
     config.source.kind === "user" &&
     !config.source.snapshot &&
     !config.source.archiveBranch &&
     config.source.metadata !== false &&
     from.resources("gists");
   if (account) {
-    config = { ...config, snippets: false };
-    const snippetOwner = ["github", account.owner, account.origin];
+    const gists = from.dialect === "github";
+    if (gists) config = { ...config, snippets: false };
+    const snippetOwner = [from.dialect, account.owner, account.origin];
     const dir = join(root, "accounts", digest(snippetOwner) + ".git");
     try {
       await locked(dir, async () => {
-        const snippets = await readSnippets(account);
+        const snippets = gists
+          ? await readSnippets(account)
+          : await personalSnippets(account);
         initializeBackup(dir);
         backupSnippetHistory(account, snippets, dir, config.dryRun);
         snapshot(dir, {
           sourceId: account.origin + "/users/" + account.owner,
           repo: { private: true },
           records: [],
-          resources: { provider: "github", snippetOwner, snippets },
+          resources: { provider: from.dialect, snippetOwner, snippets },
         });
-        log("Local gist archive " + dir);
+        log((gists ? "Local gist archive " : "Local snippet archive ") + dir);
       });
     } catch (error) {
-      failures.push("gists: " + error.message);
+      failures.push(
+        (gists ? "gists: " : "personal snippets: ") + error.message,
+      );
     }
   }
   if (!account && !plans.length)

@@ -99,6 +99,7 @@ export function endpoint(config, transport) {
       enc(name)
     );
   }
+  let userId;
   async function discover() {
     if (config.repo) return [validPart(config.repo)];
     if (config.repositories) return config.repositories.map(validPart);
@@ -122,6 +123,7 @@ export function endpoint(config, transport) {
           )?.id
         : key;
       if (!id) throw Error("GitLab user not found");
+      if (user) userId = id;
       rows = await list(`/${user ? "users" : "groups"}/${id}/projects`, {
         with_shared: false,
       });
@@ -256,7 +258,10 @@ export function endpoint(config, transport) {
             user,
             authenticated: !!config.tokenEnv,
             origin: new URL(api).origin,
-            graphql: config.graphql ?? "/graphql",
+            graphql:
+              config.graphql ??
+              (gl ? api.replace(/\/v4\/?$/, "/graphql") : "/graphql"),
+            userId,
             name,
           }
         : undefined,

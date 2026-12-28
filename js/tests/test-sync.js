@@ -465,3 +465,85 @@ test(
     assert.equal(git("-C", "two.wiki.git", "rev-parse", "HEAD"), expected);
   },
 );
+
+test(
+  "GitLab user backup keeps personal snippets without repositories and pages replies",
+  { timeout: 10000 },
+  async (t) => {
+    const {
+      git,
+      config: { directory },
+    } = setup(t);
+    const config = {
+      backup: true,
+      directory,
+      source: { provider: "gitlab", kind: "user", owner: "dev" },
+    };
+    let archive;
+    let author = "dev";
+    const page = (nodes, more = false) => ({
+      nodes,
+      pageInfo: { hasNextPage: more, endCursor: "next" },
+    });
+    const options = {
+      log: (line) => {
+        archive = line.replace("Local snippet archive ", "");
+      },
+      transport: async (url) => {
+        if (url.pathname === "/api/v4/users")
+          return Response.json([{ id: 7, username: "dev" }]);
+        if (url.pathname === "/api/v4/users/7/projects")
+          return Response.json([]);
+        if (url.pathname === "/api/v4/snippets/23/files/HEAD/a/raw")
+          return new Response("hello");
+        if (url.pathname === "/api/v4/snippets/23/files/HEAD/b/raw")
+          return new Response(new Uint8Array([255]));
+        assert.equal(url.pathname, "/api/graphql");
+        const query = url.searchParams.get("query");
+        const id = "gid://gitlab/PersonalSnippet/23";
+        if (query.includes("authorId")) {
+          assert.match(query, /gid:\/\/gitlab\/User\/7/);
+          assert.match(query, /type:\s*personal/);
+          return Response.json({
+            data: {
+              snippets: page([
+                {
+                  id,
+                  author: { username: author },
+                  visibilityLevel: "private",
+                  title: "sample",
+                  blobs: page([{ path: "a" }, { path: "b" }]),
+                },
+              ]),
+            },
+          });
+        }
+        assert.ok(query.includes(id));
+        const next = query.includes('"next"');
+        const notes = page(
+          [
+            {
+              id: "gid://gitlab/Note/" + (next ? 1 : 2),
+              body: next ? "root" : "reply",
+              discussion: { id: "d" },
+            },
+          ],
+          !next,
+        );
+        return Response.json({ data: { snippets: page([{ id, notes }]) } });
+      },
+    };
+    await sync(config, options);
+    await sync(config, options);
+    const ref = "refs/git-hosting-sync/archive";
+    assert.equal(git("-C", archive, "rev-list", "--count", ref), "1");
+    const data = JSON.parse(git("-C", archive, "show", ref + ":snapshot.json"));
+    const [snippet] = data.resources.snippets;
+    assert.equal(snippet.public, false);
+    assert.equal(snippet.files[1].encoding, "base64");
+    assert.equal(snippet.comments[1].parent, "1");
+    assert.equal(snippet.comments[0].body, "root");
+    author = "other";
+    await assert.rejects(sync(config, options), /Unexpected personal snippet/);
+  },
+);

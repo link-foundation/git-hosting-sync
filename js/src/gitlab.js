@@ -1,26 +1,34 @@
 // Some GitLab installations require authentication for REST collections,
 // even when the GraphQL API publishes them for anonymous readers.
 export function publicReader(call, endpoint, project) {
-  async function connection(field, selection, parent = []) {
+  async function connection(field, selection, parent = [], args = "") {
+    const scopePath = project
+      ? ["project(fullPath: " + JSON.stringify(project) + ")", ...parent]
+      : parent;
     const seen = new Set();
     const rows = [];
     let after = null;
     do {
       const url = new URL(endpoint);
       const query = `query {
-        project(fullPath: ${JSON.stringify(project)}) {
-          ${parent.map((key) => key + " {").join(" ")}
-          ${field}(first: 50, after: ${JSON.stringify(after)}) {
+          ${scopePath.map((key) => key + " {").join(" ")}
+          ${field}(${args}first: 50, after: ${JSON.stringify(after)}) {
             nodes { ${selection} }
             pageInfo { endCursor hasNextPage }
           }
-          ${"}".repeat(parent.length)}
-        }
+          ${"}".repeat(scopePath.length)}
       }`;
       url.searchParams.set("query", query);
       const result = await call(url);
-      let scope = result?.data?.project;
-      for (const key of parent) scope = scope?.[key.split("(")[0]];
+      let scope = result?.data;
+      for (const key of scopePath) {
+        scope = scope?.[key.split("(")[0]];
+        if (key === "nodes") {
+          if (scope?.length !== 1)
+            throw Error("Missing GitLab personal snippet");
+          scope = scope[0];
+        }
+      }
       const page = scope?.[field];
       if (
         result?.errors?.length ||
@@ -38,6 +46,16 @@ export function publicReader(call, endpoint, project) {
     return rows;
   }
   return {
+    personalSnippets: (id) =>
+      connection(
+        "snippets",
+        `id title description visibilityLevel webUrl httpUrlToRepo createdAt updatedAt
+       author { username } blobs(first: 50) { nodes { path } pageInfo { hasNextPage } }`,
+        [],
+        "authorId: " +
+          JSON.stringify("gid://gitlab/User/" + id) +
+          ", type: personal, ",
+      ),
     async notes(item) {
       const field = item.type === "issue" ? "issue" : "mergeRequest";
       const nodes = await connection(
@@ -48,7 +66,9 @@ export function publicReader(call, endpoint, project) {
         discussion { id }
         position { newPath newLine oldPath oldLine }
       `,
-        [field + "(iid: " + JSON.stringify(String(item.number)) + ")"],
+        item.type === "snippet"
+          ? ["snippets(ids: [" + JSON.stringify(item.id) + "])", "nodes"]
+          : [field + "(iid: " + JSON.stringify(String(item.number)) + ")"],
       );
       const comments = nodes.map((raw) => {
         // Keep the GraphQL record for restoration, but key the mirror by the
