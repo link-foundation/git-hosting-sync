@@ -1,6 +1,23 @@
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import { sync } from "./index.js";
+import { Worker } from "node:worker_threads";
+
+// Git invokes synchronous child processes. Keep the event loop available
+// for health checks and reject overlapping triggers even during a long push.
+function runWorker(config) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./worker.js", import.meta.url), {
+      workerData: config,
+      execArgv: [],
+    });
+    worker.once("error", reject);
+    worker.once("exit", (code) =>
+      code
+        ? reject(Error("Mirror worker exited with status " + code))
+        : resolve(),
+    );
+  });
+}
 
 // The service only executes the operator's config. Never accept URLs, paths,
 // Git arguments or credential names over HTTP.
@@ -9,7 +26,7 @@ export function createService(
   {
     token = process.env.SYNC_API_TOKEN,
     interval,
-    run = sync,
+    run = runWorker,
     log = console.error,
   } = {},
 ) {

@@ -3,7 +3,7 @@ import { digest } from "./git.js";
 import { setTimeout as sleep } from "node:timers/promises";
 
 export function client(
-  { api, tokenEnv, dialect, debug, auth, rateLimit },
+  { api, tokenEnv, dialect, debug, auth, rateLimit, quotaDirectory },
   transport = fetch,
 ) {
   const root = new URL(api);
@@ -18,7 +18,7 @@ export function client(
   )
     throw Error("Use HTTPS for authenticated API requests");
   const run = quota(
-    { dialect, token, rateLimit, debug },
+    { dialect, token, rateLimit, debug, quotaDirectory },
     root.origin,
     transport,
   );

@@ -62,3 +62,27 @@ test("invalid and sub-request budgets fail closed", async () => {
   ])
     await assert.rejects(async () => fixture({ rateLimit }).call(), /limit/);
 });
+
+test("separate workers recover the quota reservation across restarts", async (t) => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const quotaDirectory = mkdtempSync(join(tmpdir(), "quota-"));
+  t.after(() => rmSync(quotaDirectory, { recursive: true, force: true }));
+  const cfg = { quotaDirectory, rateLimit: { limit: 5, seconds: 10 } };
+  let now = 0;
+  const clock = {
+    now: () => now,
+    wait: async (ms) => {
+      now += ms;
+    },
+  };
+  for (let i = 0; i < 2; i++)
+    await quota(
+      cfg,
+      "https://example.org",
+      {},
+      clock,
+    )("GET", async () => Response.json({}));
+  assert.equal(now, 10000);
+});

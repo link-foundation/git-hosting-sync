@@ -96,7 +96,14 @@ export function pack(dry = true) {
   for (const file of [
     pkg.main,
     ...Object.values(pkg.bin),
-    ...git("ls-files", "-z", "--", ":(glob)js/src/*.js", "examples/*.json")
+    ...git(
+      "ls-files",
+      "-z",
+      "--",
+      ":(glob)js/src/*.js",
+      "examples/*.json",
+      "examples/*.lino",
+    )
       .split("\0")
       .filter(Boolean),
   ]) {

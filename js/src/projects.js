@@ -4,7 +4,12 @@ const enc = encodeURIComponent;
 async function graph(api, query, variables) {
   const result = await api.http.call(api.graphql, "POST", { query, variables });
   if (!result?.data || result.errors?.length)
-    throw Error("Incomplete project GraphQL response");
+    throw Error(
+      "Incomplete project GraphQL response" +
+        (result?.errors?.[0]?.type === "INSUFFICIENT_SCOPES"
+          ? ". Check read:project for reads and project for writes"
+          : ""),
+    );
   return result.data;
 }
 async function pages(api, id, type, field, selection) {
