@@ -200,3 +200,105 @@ test("security gate rejects missing reports, unsuccessful analyses and findings"
   run.results.push({ ruleId: "fixture" });
   assert.throws(() => verifyReport(report));
 });
+
+test(
+  "offline release publishes once, recovers a missing GitHub release and refuses unaudited dependencies",
+  { timeout: 30000 },
+  (t) => {
+    const { cwd, git, write, commit } = repository(t);
+    write(".gitignore", "*.tgz\n");
+    for (const path of [
+      "scripts",
+      "package.json",
+      "package-lock.json",
+      "CHANGELOG.md",
+    ])
+      cpSync(path, join(cwd, path), { recursive: true });
+    const pkg = JSON.parse(readFileSync("package.json"));
+    for (const path of Object.values(pkg.bin))
+      write(path, "#!/usr/bin/env node\n");
+    mkdirSync(join(cwd, ".changeset"));
+    write(
+      ".changeset/test.md",
+      '---\n"git-hosting-sync": patch\n---\n\nTest.\n',
+    );
+    const start = commit();
+    git("init", "--bare", "-q", "-b", "main", ".git/remote");
+    git("remote", "add", "origin", join(cwd, ".git/remote"));
+    git("push", "-q", "origin", "main");
+    const bin = join(cwd, ".git/bin");
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, "npm"),
+      `#!/bin/sh
+case "$1" in
+pack) PATH="$ORIGINAL_PATH" exec npm "$@" ;;
+publish) echo "$*" >> .git/published ;;
+*) exit 2 ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    writeFileSync(join(bin, "gh"), '#!/bin/sh\necho "$*" >> .git/released\n', {
+      mode: 0o755,
+    });
+    const run = (command, args = []) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--import",
+          resolve("experiments/release-fixture.js"),
+          ...command,
+          ...args,
+        ],
+        {
+          cwd,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            PATH: bin + ":" + process.env.PATH,
+            ORIGINAL_PATH: process.env.PATH,
+            GITHUB_ACTIONS: "true",
+            GITHUB_REF: "refs/heads/main",
+            GITHUB_SHA: git("rev-parse", "HEAD"),
+            GITHUB_REPOSITORY: "test/fixture",
+            GITHUB_EVENT_NAME: "push",
+            GH_TOKEN: "fixture",
+          },
+        },
+      );
+    const publish = () => {
+      const result = run(["scripts/release.js", "publish"]);
+      assert.equal(result.status, 0, result.stderr);
+    };
+    publish();
+    const release = git("rev-parse", "HEAD");
+    assert.notEqual(release, start);
+    assert.equal(git("rev-parse", "origin/main"), release);
+    rmSync(join(cwd, ".git/released"));
+    publish();
+    publish();
+    const lines = (file) =>
+      readFileSync(join(cwd, ".git", file), "utf8")
+        .trim()
+        .split("\n");
+    assert.equal(lines("published").length, 1);
+    assert.equal(lines("released").length, 1);
+    assert.ok(lines("released")[0].includes("--target " + release));
+    assert.equal(git("rev-parse", "HEAD"), release);
+    write(
+      "package.json",
+      JSON.stringify({ ...pkg, dependencies: { newDependency: "1.0.0" } }),
+    );
+    commit();
+    const result = run(
+      [
+        "--input-type=module",
+        "-e",
+        'import {verifyMetadata} from "./scripts/release.js";verifyMetadata(process.argv[1],"HEAD")',
+      ],
+      [start],
+    );
+    assert.match(result.stderr, /Unvalidated configuration in package.json/);
+  },
+);
