@@ -204,6 +204,19 @@ test("pipeline status covers every job and rejects unexplained skips, failures a
   delete all.detect.outputs.code;
   assert.throws(() => verify(all, "pull_request", "synchronize", false));
 });
+test("CodeQL can read feature settings without write or upload permissions", () => {
+  const job = workflow.jobs.security;
+  assert.deepEqual(job.permissions, {
+    contents: "read",
+    "security-events": "read",
+  });
+  assert.equal(job.env.CODEQL_ACTION_FILE_COVERAGE_ON_PRS, "true");
+  assert.equal(job.env.CODEQL_ACTION_DIFF_INFORMED_QUERIES, "false");
+  const analyze = job.steps.find((step) =>
+    step.uses?.startsWith("github/codeql-action/analyze@"),
+  );
+  assert.equal(analyze.with.upload, "never");
+});
 test("security gate rejects missing reports, unsuccessful analyses and findings", () => {
   const run = { tool: { driver: { name: "CodeQL" } }, results: [] };
   const report = { version: "2.1.0", runs: [run] };
