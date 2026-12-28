@@ -29,7 +29,7 @@ failure was unsupported.
 ```bash
 npm ci
 npm test
-node experiments/verify-issue-5.js
+node js/tests/verify-issue-5.js
 ```
 
 The comparison loads the actual historical CLI through `git show` and runs it

@@ -14,7 +14,7 @@ reports pushing `chatgpt-discord-bot` to `link-foundation` failing with
   (`js/upload.js`). There `branchLocal().current` is `''` for an unborn
   branch, so `git.pull('origin', '')` runs without a branch. Re-adding
   `origin` also removed the upstream configuration, so git reports the missing
-  tracking information. `node experiments/issue-1-historical-pull.js` replays
+  tracking information. `node js/tests/issue-1-historical-pull.js` replays
   those calls and prints the exact error from the issue.
 - The current scripts still abort on the same repository, at a later step:
   with no refs at all, `git push origin --tags` fails with
@@ -26,7 +26,7 @@ reports pushing `chatgpt-discord-bot` to `link-foundation` failing with
 - The earlier change in this PR (`git.branchLocal()` →
   `git.cwd(repoDir).branchLocal()`) does not change behavior: `cwd()` on the
   root simple-git instance applies to every later command
-  (`node experiments/simple-git-cwd-scope.js`). It is kept only to make the
+  (`node js/tests/simple-git-cwd-scope.js`). It is kept only to make the
   directory explicit.
 
 ## Fix
@@ -46,7 +46,7 @@ experiments/issue-1-empty-repository.sh
 experiments/issue-1-empty-repository.sh <(git show 3ada3b6:push-code-commits.js)
 ```
 
-`experiments/test-push-code-commits.js` runs the real push CLIs with
+`js/tests/test-push-code-commits.js` runs the real push CLIs with
 `https://github.com/` and `https://gitflic.ru/project/` redirected to local
 bare repositories through `url.<base>.insteadOf`, so no credentials or network
 access are needed. It checks that the pre-fix scripts abort, that empty

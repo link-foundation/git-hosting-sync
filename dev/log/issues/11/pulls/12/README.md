@@ -19,7 +19,7 @@ The [issue snapshot](issue.json) records the full task. The issue comments, sub-
 
 The old package named an absent index.js. The pull path only enumerated organizations and used GitHub's default issue filter. The push path compared titles and decorated bodies against open issues, including PRs, and cached the list for an hour without adding successful creates. Its low-quota branch referenced an out-of-scope response. There was no PR writer, durable identity or continuous mode.
 
-Run `node --test experiments/test-issue-replay.js` with the original push-issues.js and then with the fix. Against a closed target and repeated open input the recorded titles were `["Fixed", "New", "New"]` before and `["New"]` afterwards. Keep the historical attribution in the legacy writer so existing copies still match.
+Run `node --test js/tests/test-issue-replay.js` with the original push-issues.js and then with the fix. Against a closed target and repeated open input the recorded titles were `["Fixed", "New", "New"]` before and `["New"]` afterwards. Keep the historical attribution in the legacy writer so existing copies still match.
 
 ## Architecture decisions
 
@@ -88,7 +88,7 @@ Run from the root after `npm ci`. Use `npm run check` for static and tarball che
 
 ### Native Forgejo and Gitea round trips
 
-Run `FORGEJO=/path/to/forgejo node --test experiments/verify-forgejo.js` with a SQLite-enabled Forgejo binary as an unprivileged user. The test starts its own installed, registration-disabled instance on loopback with a temporary home and database, then stops the process and removes the test data. The verified [15.0.14 release](https://codeberg.org/forgejo/forgejo/releases/tag/v15.0.14) revealed two gaps in fixture coverage.
+Run `FORGEJO=/path/to/forgejo node --test js/tests/verify-forgejo.js` with a SQLite-enabled Forgejo binary as an unprivileged user. The test starts its own installed, registration-disabled instance on loopback with a temporary home and database, then stops the process and removes the test data. The verified [15.0.14 release](https://codeberg.org/forgejo/forgejo/releases/tag/v15.0.14) revealed two gaps in fixture coverage.
 
 - Immediately after the first push, Git advertised main and topic, but the API still reported an empty repository. A GET for the new target’s PRs returned 404. Waiting for indexed branches before requesting PRs fixed creation. Truly empty repositories skip the unsupported PR collection.
 - An empty issue reaction collection returned HTTP 200 and JSON null. Accept that encoding only on Forgejo reaction lists. Empty HTTP bodies and malformed objects still prevent cleanup.
