@@ -149,6 +149,15 @@ function resumeArchive(dir, target, archive, tip, sourceId) {
   run("update-ref", archiveRef, tip, local);
 }
 
+function advertisedHead(dir, url) {
+  const output = git(dir, ["ls-remote", "--symref", "--", url, "HEAD"]);
+  const ref = output.match(/^ref: (refs\/heads\/\S+)\s+HEAD$/m)?.[1];
+  if (!ref) return;
+  const id = output.match(/^([a-f0-9]+)\s+HEAD$/m)?.[1];
+  if (!id) throw Error("Missing HEAD object");
+  return { ref, id };
+}
+
 export function prepareMirror({
   source,
   target,
@@ -161,6 +170,8 @@ export function prepareMirror({
   sourceArchiveBranch,
   reviewRefs,
   extraRefs = [],
+  localBackup = false,
+  wiki = false,
 }) {
   source = remote(source);
   target = remote(target);
@@ -262,6 +273,35 @@ export function prepareMirror({
       ...prefixes.map((p) => `refs/${p}/*`),
     ),
   );
+  let localHead;
+  if (localBackup || (wiki && exact)) {
+    const branch =
+      metadata?.repo?.default_branch ?? metadata?.repo?.defaultBranch;
+    const ref = branch && "refs/heads/" + branch;
+    const head =
+      ref && desired.has(ref)
+        ? { ref, id: desired.get(ref) }
+        : advertisedHead(dir, source);
+    if (head && head.id !== desired.get(head.ref))
+      throw Error("Source default branch changed during sync");
+    if (localBackup) {
+      if (head?.id) localHead = head.ref;
+    } else {
+      // Wiki hosts can require a fixed default branch and refuse to
+      // delete it. Retain every source ref and mirror the active tip
+      // under the required name using the usual destination lease.
+      const active = advertisedHead(dir, target);
+      if (active && head?.ref !== active.ref) {
+        if (!head || current.get(active.ref) !== active.id)
+          throw Error("Cannot verify wiki default branch");
+        if (desired.has(active.ref) && desired.get(active.ref) !== head.id)
+          throw Error(
+            "Wiki default branch conflicts with source " + active.ref,
+          );
+        desired.set(active.ref, head.id);
+      }
+    }
+  }
   const archive = archiveBranch && "refs/heads/" + archiveBranch;
   if (archive) {
     run("check-ref-format", archive);
@@ -347,6 +387,8 @@ export function prepareMirror({
         }
       }
       push(changes.slice(0, updates));
+      if (localHead && !dryRun)
+        git(target, ["symbolic-ref", "HEAD", localHead]);
     },
     prune: () => push(changes.slice(updates)),
     changes,
@@ -363,11 +405,7 @@ export function mirror(options) {
   return result;
 }
 
-export function initializeBackup(path, branch) {
+export function initializeBackup(path) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
   git(path, ["init", "--bare", "--quiet"]);
-  if (branch) {
-    git(path, ["check-ref-format", "refs/heads/" + branch]);
-    git(path, ["symbolic-ref", "HEAD", "refs/heads/" + branch]);
-  }
 }

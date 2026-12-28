@@ -96,6 +96,8 @@ export function syncWiki(config, plan, repo, dir, log) {
   const { source, target } = wikiPlan(config, plan);
   if (config.backup) initializeBackup(target);
   const result = mirror({
+    wiki: true,
+    localBackup: config.backup,
     source,
     target,
     dir: join(dir, "wiki-" + digest(source)),

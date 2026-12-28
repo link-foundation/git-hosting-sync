@@ -308,6 +308,10 @@ test(
       .find((m) => m.startsWith("Local repository "))
       .slice(17);
     assert.equal(
+      git("-C", path, "rev-parse", "HEAD"),
+      git("-C", "one", "rev-parse", "HEAD"),
+    );
+    assert.equal(
       git("-C", path, "rev-list", "--count", "backup/metadata"),
       "1",
     );
@@ -419,5 +423,45 @@ test(
       }),
       /Untrusted snippet/,
     );
+  },
+);
+
+test(
+  "exact wikis retain source refs and populate a different host default branch",
+  { timeout: 15000 },
+  async (t) => {
+    const { config, git } = setup(t);
+    git("clone", "-q", "--bare", "one", "one.wiki.git");
+    git("clone", "-q", "--bare", "one", "two.wiki.git");
+    git("-C", "one.wiki.git", "branch", "-m", "main", "master");
+    git("-C", "two.wiki.git", "config", "receive.denyDeleteCurrent", "refuse");
+    config.wiki = true;
+    config.exact = true;
+    const log = [];
+    const run = () => sync(config, { log: (line) => log.push(line) });
+    await run();
+    const expected = git("-C", "one.wiki.git", "rev-parse", "HEAD");
+    for (const ref of ["HEAD", "main", "master"])
+      assert.equal(git("-C", "two.wiki.git", "rev-parse", ref), expected);
+    await run();
+    assert.equal(log.at(-1), "one wiki: 0 ref changes");
+    git("-C", "one.wiki.git", "branch", "main");
+    git(
+      "-C",
+      "one",
+      "-c",
+      "user.name=A",
+      "-c",
+      "user.email=a@example.org",
+      "commit",
+      "--allow-empty",
+      "-qm",
+      "new wiki page",
+      "--author=A <a@example.org>",
+      "--no-gpg-sign",
+    );
+    git("-C", "one", "push", "-q", "../one.wiki.git", "main:main");
+    await assert.rejects(run(), /wiki default branch conflicts/i);
+    assert.equal(git("-C", "two.wiki.git", "rev-parse", "HEAD"), expected);
   },
 );

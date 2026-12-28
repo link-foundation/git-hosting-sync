@@ -120,12 +120,9 @@ async function once(config, from, to, plan, log) {
   }
   if (restricted && !isPrivate(targetRepo))
     throw Error("Refusing private to public sync");
-  if (config.backup)
-    initializeBackup(
-      target,
-      data.repo.default_branch ?? data.repo.defaultBranch,
-    );
+  if (config.backup) initializeBackup(target);
   const git = prepareMirror({
+    localBackup: config.backup,
     sourceArchiveBranch: config.source.archiveBranch,
     reviewRefs:
       sourceApi &&

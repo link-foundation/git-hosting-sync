@@ -132,6 +132,7 @@ export function backupSnippetHistory(api, snippets, dir, dryRun) {
     const target = join(dir, item.history);
     initializeBackup(target);
     mirror({
+      localBackup: true,
       source: url.href,
       target,
       dir: join(dir, "snippets", name + ".cache"),
