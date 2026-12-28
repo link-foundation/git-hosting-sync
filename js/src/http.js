@@ -22,6 +22,29 @@ export function client(
     root.origin,
     transport,
   );
+  // GitLab.com meters anonymous GraphQL reads separately from REST.
+  const graphql =
+    dialect === "gitlab" && !token
+      ? quota(
+          {
+            dialect,
+            rateLimit: { limit: 240, seconds: 3600, ...rateLimit },
+            debug,
+            quotaDirectory,
+          },
+          root.origin + "/graphql",
+          transport,
+        )
+      : undefined;
+  // GraphQL also consumes the shared API allowance. Only the inner
+  // (host-wide) reservation runs immediately before network dispatch.
+  const graphRequest = (method, send) =>
+    graphql(method, async () => {
+      const { response } = await run(method, async () => ({
+        response: await send(),
+      }));
+      return response;
+    });
   const headers = {
     Accept:
       dialect === "gitverse"
@@ -41,10 +64,14 @@ export function client(
       throw Error("Cross-origin API pagination refused");
     for (let attempt = 0; ; attempt++) {
       if (debug) console.error(method, url.pathname);
-      let response;
+      let response,
+        dispatched = false;
       try {
-        response = await run(method, () =>
-          transport(url, {
+        const admit =
+          graphql && url.pathname.endsWith("/graphql") ? graphRequest : run;
+        response = await admit(method, () => {
+          dispatched = true;
+          return transport(url, {
             method,
             headers: data
               ? { ...headers, "Content-Type": "application/json" }
@@ -52,8 +79,8 @@ export function client(
             redirect: "error",
             signal: AbortSignal.timeout(60000),
             body: data && JSON.stringify(data),
-          }),
-        );
+          });
+        });
         if (response.ok) {
           const content = await response.text();
           return {
@@ -69,6 +96,7 @@ export function client(
         );
       } catch (error) {
         if (
+          !dispatched ||
           method !== "GET" ||
           attempt >= 2 ||
           (error.status && error.status < 500 && error.status !== 429)

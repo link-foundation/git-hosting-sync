@@ -28,7 +28,7 @@ export function quota(
   const github = dialect === "github";
   const {
     fraction = 0.2,
-    limit = github ? (token ? 5000 : 60) : dialect === "gitlab" ? 600 : 100,
+    limit = github ? (token ? 5000 : 60) : dialect === "gitlab" ? 500 : 100,
     seconds = dialect === "gitlab" ? 60 : 3600,
   } = rateLimit;
   if (!(typeof fraction === "number" && fraction > 0 && fraction <= 1))
@@ -46,8 +46,19 @@ export function quota(
       response?.headers?.get?.(key) ?? response?.headers?.[key];
     const rate = (key) =>
       header("x-ratelimit-" + key) ?? header("ratelimit-" + key);
-    const advertised = parseInt(rate("limit"), 10);
+    const reported = parseInt(rate("limit"), 10);
     const remaining = parseInt(rate("remaining"), 10);
+    // GitLab reports the per-minute equivalent (4) for a 240/hour
+    // bucket. Confirm the actual window from its observed + remaining.
+    const advertised =
+      dialect === "gitlab" &&
+      rate("name") === "unauthenticated_graphql_traffic_per_ip" &&
+      reported === 4 &&
+      Number(rate("observed")) + remaining === 240
+        ? 240
+        : reported;
+    if (debug && advertised > 0)
+      console.error("API quota", origin, remaining, "remaining of", advertised);
     const reset = Number(rate("reset"));
     const time = now();
     const resetTime = reset > 1e9 ? reset * 1000 : time + reset * 1000;

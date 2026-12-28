@@ -24,7 +24,7 @@ function fixture(config) {
 test("separate clients and concurrent calls consume a shared rolling fifth", async () => {
   for (const [dialect, count, delay] of [
     ["github", 12, 3600000],
-    ["gitlab", 120, 60000],
+    ["gitlab", 100, 60000],
     ["forgejo", 20, 3600000],
   ]) {
     const { call, calls } = fixture({ dialect });
@@ -85,4 +85,21 @@ test("separate workers recover the quota reservation across restarts", async (t)
       clock,
     )("GET", async () => Response.json({}));
   assert.equal(now, 10000);
+});
+
+test("GitLab anonymous GraphQL reports a per-minute rate for an hourly allowance", async () => {
+  const { calls, call } = fixture({
+    dialect: "gitlab",
+    rateLimit: { limit: 240, seconds: 3600 },
+  });
+  for (let i = 1; i <= 49; i++)
+    await call({
+      "ratelimit-name": "unauthenticated_graphql_traffic_per_ip",
+      "ratelimit-limit": "4",
+      "ratelimit-observed": String(i),
+      "ratelimit-remaining": String(240 - i),
+      "ratelimit-reset": "1800003600",
+    });
+  assert.equal(calls[47], 0);
+  assert.equal(calls[48], 3600000);
 });
