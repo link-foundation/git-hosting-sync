@@ -197,6 +197,7 @@ jobs:
           node --input-type=module -e 'import { sync } from "git-hosting-sync"; if(typeof sync !== "function") process.exit(1)'
 
   image:
+    name: Docker ${{ matrix.runner }}
     needs: [detect, fast]
     if: >-
       !cancelled() && needs.fast.result == 'success' && needs.detect.outputs.full == 'true'
