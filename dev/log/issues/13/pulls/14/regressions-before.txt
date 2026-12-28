@@ -3,3 +3,4 @@
 ✖ markdown-only ready checks remain cheap, shell and sample scripts are executable inputs (61.472166ms)
 ✖ workflow runs on main and PRs receive no unconditional credential warnings (0.529167ms)
 ✖ quality rejects inconsistent lock metadata, shell overflow and moved production files without a fragment (107.12025ms)
+✖ CodeQL can read feature settings without write or upload permissions (1.070042ms)

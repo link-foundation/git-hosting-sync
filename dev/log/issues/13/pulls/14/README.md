@@ -4,7 +4,7 @@
 
 The [issue snapshot](issue.json) contains the entire request. The initial API lists for issue comments, sub-issues, PR conversation, inline comments and reviews were empty. [The initial PR](pr-initial.json) was a draft at 410df7e. Its empty [run list](branch-runs.json) agrees with the intentional absence of an opened trigger. The previous [PR 12](https://github.com/link-foundation/git-hosting-sync/pull/12) introduced test.yml, the scripts and a transfer-dependent release.
 
-The four Tests-*.log.gz files contain the complete GitHub CLI logs for the last ready run and all three main runs on 9e1e6f2 in the [history](runs.json). Use `gzip -dc Tests-52324066430.log.gz | nl -ba | sed -n '2040,2060p'` in this directory. Times below are UTC. Line numbers refer to decompressed files.
+The first four Tests-*.log.gz files contain the complete GitHub CLI logs for the last ready run and all three main runs on 9e1e6f2 in the [history](runs.json). Use `gzip -dc Tests-52324066430.log.gz | nl -ba | sed -n '2040,2060p'` in this directory. Times below are UTC. Line numbers refer to decompressed files.
 
 | Date and time | Evidence | Interpretation |
 | --- | --- | --- |
@@ -43,3 +43,13 @@ The four Tests-*.log.gz files contain the complete GitHub CLI logs for the last 
 Run `npm ci --ignore-scripts`, then `node --test --test-concurrency=1 experiments/test-ci.js experiments/test-release.js`. The first five cases [failed before the corrections](regressions-before.txt). The tests use disposable Git histories and mocked providers. Rename a workflow to Markdown, return the current SHA as a previous success, change an executable sample, or set only the root lock version to 9.0.0. Each formerly lost check is now selected or the invalid input is rejected. The offline release test uses a local bare remote, real packing and substitute npm publish and gh commands. It deletes the fixture release, recovers it once and verifies an untested dependency change is refused.
 
 [Local full run](local-test.log) used Node 26.15.1 and Git LFS 3.8.1, with 110 tests plus 15 library cases and zero skips. [Fast checks](local-fast.log) and [package validation](local-check.log) include the subsequent placeholder diagnostics refinement. Run with `CI_VERBOSE=1` to inspect change detection without logging any credentials. The GitHub runs linked on the PR are authoritative for the Node 22 and 24 matrix, CodeQL and the final revision.
+
+## Verification on the first ready revision
+
+A second superseded run [52328887814](https://github.com/link-foundation/git-hosting-sync/actions/runs/52328887814) had no runner or steps before the next push at 15:49. GitHub returned `log not found: 161842520289`. See the [job records](superseded-2.json).
+
+Both runs on eaee808 passed on Dec 28 at 16:38 UTC. The [commit log](Tests-52329919962.log.gz) shows 53 passing regressions and 15 library cases. The [ready log](Tests-52329989316.log.gz) shows 110 tests and 15 library cases on each of Node 22 and 24, with zero skips. The status job explained both publishing skips. The earlier transfer warning and Git hints were absent. The initial runner waits lasted 13–14 minutes before any steps started.
+
+Each CodeQL job still emitted three warnings. See [commit run](https://github.com/link-foundation/git-hosting-sync/actions/runs/52329919962) lines 775–776, 1624, 2055–2056 and 2904 and [ready run](https://github.com/link-foundation/git-hosting-sync/actions/runs/52329989316) lines 687–688, 1536, 2673–2674 and 3522. With only contents access, the feature endpoint returned 403. The [pinned action](https://github.com/github/codeql-action/blob/536ab0cf61cdc964bbc218ac93b5274e7c297b2c/src/feature-flags.ts#L797-L808) used empty flags, fell back to its bundled CLI and [warned about PR coverage defaults](https://github.com/github/codeql-action/blob/536ab0cf61cdc964bbc218ac93b5274e7c297b2c/src/init.ts#L334-L369).
+
+Grant only the scanning job `security-events: read`, select full queries and opt into PR coverage explicitly. Keep uploads disabled. The template already grants access. The [sixth regression](regressions-before.txt) reproduced the missing permission at eaee808. All [16 focused cases](local-ci.log) passed after the change. To verify on GitHub inspect both new logs for warning and error annotations and check the SARIF steps and pipeline status. The PR links the final runs.
