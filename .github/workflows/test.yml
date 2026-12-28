@@ -218,6 +218,16 @@ jobs:
           docker build -t sync-test .
           docker run --rm sync-test --help
           docker run --rm --entrypoint git sync-test lfs version
+          docker run --rm -i --network none -v /app/data --entrypoint sh sync-test -eu <<'SH'
+          test "$(id -u)" != 0
+          git init -q -b main /tmp/source
+          git -C /tmp/source -c user.name=Test -c user.email=test@example.org commit -qm first --allow-empty
+          cat > /tmp/sync.json <<'JSON'
+          {"source":{"provider":"git","kind":"user","owner":"dev","repo":"one","git":"/tmp/source"},"directory":"/app/data"}
+          JSON
+          node js/src/cli.js -c /tmp/sync.json --backup
+          test "$(git -C /tmp/source rev-parse HEAD)" = "$(git -C data/repositories/*.git rev-parse refs/heads/main)"
+          SH
 
   release:
     name: release

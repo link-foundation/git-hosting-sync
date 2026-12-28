@@ -3,7 +3,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git git-lfs ope
     && rm -rf /var/lib/apt/lists/* && git lfs install --system
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force \
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && mkdir -p /app/data && chown node:node /app/data
 COPY js/src/*.js ./js/src/
 USER node

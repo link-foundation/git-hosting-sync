@@ -44,6 +44,8 @@ The [issue 13 audit](../../../13/pulls/14/README.md) covers the pipeline templat
 - 11–14 cover secret scanning, Markdown checks, native AMD64 and ARM64 Docker jobs and workflow lint. [First CI run](https://github.com/link-foundation/git-hosting-sync/actions/runs/52377377555) reported an unnamed image job at workflow line 199 in log lines 596–597. Naming the job cleared the [rerun](https://github.com/link-foundation/git-hosting-sync/actions/runs/52377585746).
 - 15–17 cover lock audit, publisher checks before release work and diagnosis through pinned actions, explicit runners, scheduled checks and comparison diagnostics. Publication and owner configuration are outside a PR run.
 
+Both Node versions passed 136 tests in the [full run](https://github.com/link-foundation/git-hosting-sync/actions/runs/52382501668). Lines 981 and 3891 showed npm warnings from forced cache cleaning. A BuildKit cache mount keeps downloads outside the image without disabling npm protections. Both native image jobs now back up a local commit offline as the unprivileged image user and compare its hash on a fresh volume.
+
 ## External evidence and alternatives
 
 | Source | Practical consequence |
