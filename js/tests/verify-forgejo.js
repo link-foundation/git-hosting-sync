@@ -187,6 +187,12 @@ LEVEL = Error
     await api(src + "/issues/" + pr.number + "/comments", {
       body: "discussion",
     });
+    await api(src + "/branch_protections", {
+      branch_name: "main",
+      rule_name: "main",
+      required_approvals: 1,
+      enable_push: false,
+    });
     const base = {
       provider: "forgejo",
       web,
@@ -202,7 +208,24 @@ LEVEL = Error
       autoFix: true,
     };
     await sync(config);
+    for (const path of [src, dst]) {
+      await api(path + "/wiki/new", {
+        title: "Home",
+        content_base64: Buffer.from(path).toString("base64"),
+        message: "Initialize wiki",
+      });
+    }
+    config.wiki = true;
+    config.exact = true;
     await sync(config);
+    const wikiHeads = (name) =>
+      git("ls-remote", "--heads", web + "/tester/" + name + ".wiki.git");
+    assert.ok(wikiHeads("source").trim());
+    assert.equal(wikiHeads("source"), wikiHeads("backup"));
+    const protections = await api(dst + "/branch_protections");
+    assert.equal(protections.length, 1);
+    assert.equal(protections[0].required_approvals, 1);
+    assert.equal(protections[0].enable_push, false);
     const items = await api(dst + "/issues?type=issues&state=all");
     assert.equal(items.length, 1);
     const pulls = await api(dst + "/pulls");
