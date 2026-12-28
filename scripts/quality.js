@@ -39,7 +39,15 @@ for (const file of files) {
   }
   if (file.startsWith(".github/workflows/") && /\.ya?ml$/.test(file)) {
     const workflow = parse(text);
+    check(!workflow.concurrency?.queue, "Unexpected workflow queue");
     for (const [name, job] of Object.entries(workflow.jobs)) {
+      if (job.concurrency?.queue !== undefined)
+        check(
+          name === "release" &&
+            job.concurrency.queue === "max" &&
+            job.concurrency["cancel-in-progress"] === false,
+          "Invalid concurrency queue for " + name,
+        );
       const minutes = job["timeout-minutes"];
       check(
         Number.isInteger(minutes) && minutes > 0 && minutes <= 30,

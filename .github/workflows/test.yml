@@ -29,11 +29,12 @@ concurrency:
 
 jobs:
   detect:
+    name: detect
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
+      actions: read # Read successful push history to select a comparison base.
     outputs:
       code: ${{ steps.diff.outputs.code }}
       workflow: ${{ steps.diff.outputs.workflow }}
@@ -54,12 +55,13 @@ jobs:
         run: bash scripts/changes.sh
 
   preflight:
+    name: preflight
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
-      id-token: write
+      id-token: write # Exchange an ephemeral OIDC proof with npm.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -71,6 +73,7 @@ jobs:
       - run: node scripts/release.js preflight
 
   fast:
+    name: fast
     needs: [detect, preflight]
     if: >-
       !cancelled() && needs.detect.result == 'success' &&
@@ -104,6 +107,13 @@ jobs:
         run: |
           set -o pipefail
           git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck --
+      - name: Check public documentation links
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event.action == 'ready_for_review'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/links.tar.gz" https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz
+          echo "1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a  $RUNNER_TEMP/links.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/links.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 lychee-x86_64-unknown-linux-gnu/lychee
+          "$RUNNER_TEMP/lychee" --mode task --no-progress --max-retries 3 --exclude-private README.md CHANGELOG.md
       - name: Fast regressions
         if: needs.detect.outputs.code == 'true' && needs.detect.outputs.full != 'true'
         run: npm run test:fast
@@ -111,12 +121,14 @@ jobs:
         if: needs.detect.outputs.workflow == 'true'
         uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # v1.7.12
         with:
-          args: -color
+          # Remove when rhysd/actionlint#657 ships. quality.js validates queue independently.
+          args: -color -ignore "unexpected key .queue. for .concurrency. section"
       - name: Workflow security review
         if: needs.detect.outputs.workflow == 'true'
-        run: pipx run --spec zizmor==1.33.1 zizmor --offline --format github --min-confidence medium .github/workflows
+        run: pipx run --spec zizmor==1.33.1 zizmor --offline --format github --persona auditor .github/workflows
 
   security:
+    name: CodeQL ${{ matrix.language }}
     needs: [detect, fast]
     if: >-
       !cancelled() && needs.fast.result == 'success' && needs.detect.outputs.code == 'true'
@@ -170,7 +182,7 @@ jobs:
       - run: npm test
       - name: Smoke test tarball against locked dependencies
         run: |
-          archive=$(npm pack --silent)
+          archive=$(npm pack --ignore-scripts --silent)
           mkdir node_modules/git-hosting-sync
           tar -xzf "$archive" --strip-components=1 -C node_modules/git-hosting-sync
           ln -s ../git-hosting-sync/cli.js node_modules/.bin/git-hosting-sync
@@ -178,6 +190,7 @@ jobs:
           node --input-type=module -e 'import { sync } from "git-hosting-sync"; if(typeof sync !== "function") process.exit(1)'
 
   release:
+    name: release
     needs: [preflight, fast, full, security]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
@@ -187,8 +200,8 @@ jobs:
       cancel-in-progress: false
       queue: max
     permissions:
-      contents: write
-      id-token: write
+      contents: write # Push version metadata and create a GitHub release.
+      id-token: write # Exchange an ephemeral OIDC proof with npm.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

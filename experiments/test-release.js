@@ -37,6 +37,7 @@ test("only trusted release jobs can request OIDC and manual runs default to chec
     }
   }
   assert.equal(jobs.release.concurrency["cancel-in-progress"], false);
+  assert.equal(jobs.release.concurrency.queue, "max");
   assert.ok(jobs.release.needs.includes("preflight"));
   assert.ok(jobs.release.needs.includes("full"));
 });
