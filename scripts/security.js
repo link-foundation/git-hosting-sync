@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // A successful analysis step only means the query ran. Inspect its evidence.
-export function verifyReport(report) {
+export function verifyReport(report, log = console.error) {
   if (
     report.version !== "2.1.0" ||
     !Array.isArray(report.runs) ||
@@ -26,7 +26,7 @@ export function verifyReport(report) {
     }
     for (const result of run.results) {
       const location = result.locations?.[0]?.physicalLocation;
-      console.error(
+      log(
         JSON.stringify([
           result.ruleId,
           location?.artifactLocation?.uri,

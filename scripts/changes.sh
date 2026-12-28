@@ -29,6 +29,23 @@ elif [[ $GITHUB_EVENT_NAME == push ]]; then
   fi
   if [[ -z $base ]]; then echo "::notice::No verified green ancestor. Running all checks."; fi
 fi
+# Only skip a regular empty marker or the PR generator's single line.
+placeholder() {
+  local rev mode size text
+  local marker='^# \.gitkeep file auto-generated at [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z for PR creation at branch [a-zA-Z0-9._/-]+ for issue https://github.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+/issues/[0-9]+$'
+  for rev in "$base" HEAD; do
+    mode=$(git ls-tree "$rev" -- .gitkeep) || return 1
+    [[ -n $mode ]] || continue
+    [[ $mode == '100644 blob '* ]] || return 1
+    size=$(git cat-file -s "$rev:.gitkeep") || return 1
+    (( size == 0 )) && continue
+    (( size <= 1024 )) || return 1
+    text=$(git cat-file blob "$rev:.gitkeep") || return 1
+    [[ $text =~ $marker ]] || return 1
+    (( size <= ${#text} + 1 )) || return 1
+  done
+}
+
 if [[ -n $base ]]; then
   files=$(mktemp)
   trap 'rm -f "$files"' EXIT
@@ -38,6 +55,7 @@ if [[ -n $base ]]; then
   while IFS= read -r -d '' path; do
     case "$path" in
       .github/*|.githooks/*|scripts/*|*.sh) workflow=true; code=true ;;
+      .gitkeep) placeholder || code=true ;;
       *.md|dev/log/*.json|dev/log/*.txt|dev/log/*.log.gz) ;;
       *) code=true ;;
     esac

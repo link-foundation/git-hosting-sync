@@ -97,6 +97,12 @@ test("markdown-only ready checks remain cheap, shell and sample scripts are exec
   write("README.md", "docs");
   commit();
   assert.equal(detect({ ACTION: "ready_for_review" }).code, "false");
+  write(
+    ".gitkeep",
+    "# .gitkeep file auto-generated at 2026-12-28T15:29:43.861Z for PR creation at branch work for issue https://github.com/test/repo/issues/13",
+  );
+  commit();
+  assert.equal(detect().code, "false");
   mkdirSync(join(cwd, "experiments"));
   write("experiments/sample-test.js", "bad syntax");
   commit();
@@ -104,6 +110,15 @@ test("markdown-only ready checks remain cheap, shell and sample scripts are exec
   write("check.sh", "exit 1");
   commit();
   assert.equal(detect().workflow, "true");
+});
+test("an executable placeholder never bypasses validation", (t) => {
+  const { write, commit, detect, git } = repository(t);
+  write(".gitkeep", "");
+  commit();
+  assert.equal(detect().code, "false");
+  git("update-index", "--chmod=+x", ".gitkeep");
+  git("commit", "-qm", "executable marker");
+  assert.equal(detect().code, "true");
 });
 test("workflow runs on main and PRs receive no unconditional credential warnings", () => {
   assert.deepEqual(workflow.on.push.branches, ["main"]);
@@ -198,7 +213,9 @@ test("security gate rejects missing reports, unsuccessful analyses and findings"
   assert.throws(() => verifyReport(report));
   run.invocations[0].executionSuccessful = true;
   run.results.push({ ruleId: "fixture" });
-  assert.throws(() => verifyReport(report));
+  const findings = [];
+  assert.throws(() => verifyReport(report, (line) => findings.push(line)));
+  assert.match(findings[0], /fixture/);
 });
 
 test(
