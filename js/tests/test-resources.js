@@ -502,3 +502,70 @@ test("managed projects preserve local choices and map iterations, multi-select a
   assert.deepEqual(calls[4].input.value, { multiSelectOptionIds: ["new"] });
   assert.deepEqual(calls[5].input.value, { iterationId: "week" });
 });
+
+test("release replay verifies published digests, reuses intact files and refuses same-size corruption", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "release-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  let calls = 0;
+  const file = {
+    id: 2,
+    size: 3,
+    digest:
+      "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  };
+  const api = {
+    dialect: "github",
+    base: "/repos/a/b",
+    http: {
+      list: async () => [file],
+      download: async () => new Response(++calls === 1 ? "abc" : "bad"),
+    },
+  };
+  const data = { records: [], extra: { releases: [{ id: 1 }] } };
+  const first = await attachments(api, data, root);
+  assert.deepEqual(await attachments(api, data, root), first);
+  assert.equal(calls, 1);
+  rmSync(join(root, "assets", first[0].sha256));
+  await assert.rejects(attachments(api, data, root), /digest mismatch/);
+});
+
+test("GitLab boards reuse matching labels and preserve unmanaged boards", async () => {
+  const boards = [],
+    lists = [],
+    calls = [];
+  const api = {
+    dialect: "gitlab",
+    base: "/projects/x",
+    http: {
+      list: async (path) =>
+        path.endsWith("/labels")
+          ? [{ id: 4, name: "Ready" }]
+          : path.endsWith("/lists")
+            ? lists
+            : boards,
+      call: async (path, method, payload) => {
+        calls.push(payload);
+        if (path.endsWith("/boards")) {
+          const board = { id: 2, ...payload };
+          boards.push(board);
+          return board;
+        }
+        lists.push({ label: { name: "Ready" } });
+        return { id: 8 };
+      },
+    },
+  };
+  const data = {
+    sourceId: "source",
+    resources: {
+      projects: [
+        { id: 7, name: "Work", lists: [{ label: { name: "Ready" } }] },
+      ],
+    },
+  };
+  const state = context();
+  await copyProjects(api, {}, data, state);
+  await copyProjects(api, {}, data, state);
+  assert.deepEqual(calls, [{ name: "Work" }, { label_id: 4 }]);
+  await assert.rejects(copyProjects(api, {}, data, context()), /Unmanaged/);
+});

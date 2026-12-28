@@ -1,4 +1,10 @@
-import { createWriteStream, mkdirSync, renameSync, rmSync } from "node:fs";
+import {
+  createReadStream,
+  createWriteStream,
+  mkdirSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { pipeline } from "node:stream/promises";
@@ -7,7 +13,7 @@ import { digest } from "./git.js";
 
 // Stream to a private, content-addressed file. A failed transfer cannot
 // replace the previous backup or publish a partial manifest.
-async function store(root, source, response, size) {
+async function store(root, source, response, size, expected) {
   const temp = join(root, digest(source) + ".part");
   let bytes = 0;
   const hash = createHash("sha256");
@@ -25,11 +31,36 @@ async function store(root, source, response, size) {
     );
     if (size != null && size !== bytes) throw Error("Incomplete attachment");
     const sha256 = hash.digest("hex");
+    if (expected && expected !== sha256)
+      throw Error("Attachment digest mismatch");
     renameSync(temp, join(root, sha256));
     return { source, bytes, sha256 };
   } finally {
     rmSync(temp, { force: true });
   }
+}
+
+// GitHub publishes a SHA-256 for recent release assets. Verify the local
+// bytes on each pass before spending quota on another download.
+async function releaseFile(root, url, http, file) {
+  const expected = file.digest
+    ?.match(/^sha256:([a-f0-9]{64})$/i)?.[1]
+    .toLowerCase();
+  if (expected) {
+    const hash = createHash("sha256");
+    let bytes = 0;
+    try {
+      for await (const chunk of createReadStream(join(root, expected))) {
+        bytes += chunk.length;
+        hash.update(chunk);
+      }
+      if (hash.digest("hex") === expected && bytes === file.size)
+        return { source: url, bytes, sha256: expected };
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  return store(root, url, await http.download(url), file.size, expected);
 }
 
 export async function attachments(api, data, dir) {
@@ -47,9 +78,8 @@ export async function attachments(api, data, dir) {
           (dialect === "github" ? base + "/releases/assets" : path) +
           "/" +
           encodeURIComponent(file.id);
-        const response = await http.download(url);
         assets.push({
-          ...(await store(root, url, response, file.size)),
+          ...(await releaseFile(root, url, http, file)),
           name: file.name,
           private: !!release.draft,
         });
