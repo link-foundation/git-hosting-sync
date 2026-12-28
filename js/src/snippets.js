@@ -1,3 +1,4 @@
+import { gitlabNotes, gitlabComment } from "./gitlab.js";
 import { join } from "node:path";
 import { digest, initializeBackup, mirror } from "./git.js";
 const enc = encodeURIComponent;
@@ -84,7 +85,7 @@ async function detail(api, id) {
     description: row.description ?? "",
     public: gh ? row.public : row.visibility === "public",
     files,
-    comments: await list(path + notes),
+    comments: gh ? await list(path + notes) : await gitlabNotes(list, path),
   };
 }
 
@@ -170,7 +171,9 @@ export async function copySnippets(api, data, { ledger, save, dryRun, log }) {
   if (
     gh &&
     data.resources.provider === "gitlab" &&
-    data.resources.snippets.some((s) => !s.public)
+    data.resources.snippets.some(
+      (s) => !s.public || s.comments.some((n) => n.internal || n.confidential),
+    )
   )
     throw Error("A secret gist cannot enforce GitLab private snippet access");
   if (
@@ -243,6 +246,7 @@ export async function copySnippets(api, data, { ledger, save, dryRun, log }) {
         save(key, { id, hash });
       }
     } else if (!dryRun) save(key, { id, hash });
+    const threads = new Map();
     for (const note of source.comments) {
       const marker = digest([key, note.id]);
       const suffix = "\n\n<!-- git-hosting-sync:" + marker + " -->";
@@ -255,6 +259,7 @@ export async function copySnippets(api, data, { ledger, save, dryRun, log }) {
       const prior = old?.comments.find(
         (n) => n.body?.endsWith(suffix) || n.id === ledger[marker]?.id,
       );
+      if (note.thread && prior?.thread) threads.set(note.thread, prior.thread);
       if (
         prior &&
         prior.body !== body &&
@@ -265,11 +270,21 @@ export async function copySnippets(api, data, { ledger, save, dryRun, log }) {
       }
       if (prior?.body === body || dryRun) continue;
       const path = base + "/" + enc(id) + notes;
-      const saved = await call(
-        prior ? path + "/" + enc(prior.id) : path,
-        prior ? (gh ? "PATCH" : "PUT") : "POST",
-        { body },
-      );
+      const saved = gh
+        ? await call(
+            prior ? path + "/" + enc(prior.id) : path,
+            prior ? "PATCH" : "POST",
+            { body },
+          )
+        : await gitlabComment(
+            call,
+            base + "/" + enc(id),
+            body,
+            prior,
+            note,
+            threads,
+          );
+      if (note.thread && saved.thread) threads.set(note.thread, saved.thread);
       save(marker, { id: saved.id, hash: digest(body) });
     }
   }

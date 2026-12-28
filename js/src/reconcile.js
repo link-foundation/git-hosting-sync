@@ -77,6 +77,7 @@ function untouched(raw, actor) {
     !raw.pull_request &&
     !raw.sub_issues_summary?.total &&
     !raw.replies?.length &&
+    !raw.thread &&
     !raw.reactions?.length &&
     !raw.task_completion_status?.count &&
     !raw.time_stats?.total_time_spent &&
@@ -284,6 +285,7 @@ export async function reconcile({
     }
     const notes = await api.comments(current);
     const noteGroups = index(notes);
+    const threads = new Map();
     for (const [type, note] of discussion(source)) {
       if (note.number == null) throw Error("Missing comment identity");
       const noteKey = digest([key, type, String(note.number)]);
@@ -296,6 +298,8 @@ export async function reconcile({
       const copies = noteGroups.get(noteKey) ?? [];
       const old = select(notes, copies, noteKey);
       const previousBody = old?.body;
+      if (note.raw?.thread && old?.raw?.thread)
+        threads.set(note.raw.thread, old.raw.thread);
       if (!old || old.body !== wanted.body) {
         if (
           old &&
@@ -308,7 +312,15 @@ export async function reconcile({
         }
         actions.push((old ? "update" : "create") + " comment " + label);
         if (!dryRun) {
-          const saved = await api.comment(current, wanted.body, old);
+          const saved = await api.comment(
+            current,
+            wanted.body,
+            old,
+            note.raw,
+            threads,
+          );
+          if (note.raw?.thread && saved.thread)
+            threads.set(note.raw.thread, saved.thread);
           remember(noteKey, {
             type: "comment",
             number: saved.uuid ?? saved.id,

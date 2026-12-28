@@ -1,5 +1,5 @@
 import { catalog } from "./catalog.js";
-import { publicReader } from "./gitlab.js";
+import { gitlabNotes, gitlabComment, publicReader } from "./gitlab.js";
 
 const enc = encodeURIComponent;
 const who = (row) => row.user ?? row.author ?? row.reporter;
@@ -135,7 +135,9 @@ export function tracker({
     if (usePublicNotes) return publicApi.notes(item);
     let notes;
     try {
-      notes = await list(discussion(item));
+      notes = gl
+        ? await gitlabNotes(list, path(item))
+        : await list(discussion(item));
     } catch (error) {
       if (!publicApi || !restricted(error)) throw error;
       usePublicNotes = true;
@@ -148,6 +150,7 @@ export function tracker({
       ])
       .map((raw) => ({
         number: id(raw),
+        ...(gl && raw.parent != null && { parent: raw.parent }),
         type: "comment",
         author: author(raw),
         raw,
@@ -264,14 +267,23 @@ export function tracker({
     }
     return item;
   }
-  async function comment(parent, body, old) {
+  async function comment(parent, body, old, source, threads) {
+    if (gl)
+      return gitlabComment(
+        call,
+        path(parent),
+        body,
+        old && { ...old.raw, id: old.number },
+        source,
+        threads,
+      );
     if (gf && parent.type === "pull" && old)
       throw Error("GitFlic cannot edit a merge request discussion");
     let url = discussion(parent),
       method = "POST";
     if (old) {
-      method = gl || gf || bb ? "PUT" : "PATCH";
-      if (!gl && !gf && !bb)
+      method = gf || bb ? "PUT" : "PATCH";
+      if (!gf && !bb)
         url =
           collection(gitee || dialect === "gitcode" ? parent.type : "issue") +
           "/comments";

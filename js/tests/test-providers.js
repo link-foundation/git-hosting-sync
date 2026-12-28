@@ -71,6 +71,7 @@ test("GitLab resolves nested namespaces and uses local merge request IDs for not
       [],
       [raw],
       [{ id: 1, body: "ok" }],
+      [],
       { ...raw, state: "closed" },
     ],
   );
@@ -87,7 +88,7 @@ test("GitLab resolves nested namespaces and uses local merge request IDs for not
     "/api/v4/projects/dev%2Fsub%2Fx/merge_requests/3/notes",
   );
   await api.save({ ...pr, state: "closed" }, pr);
-  assert.equal(calls[6].body.state_event, "close");
+  assert.equal(calls[7].body.state_event, "close");
 });
 
 for (const provider of [
@@ -483,6 +484,7 @@ test("anonymous GitLab uses public GraphQL for REST-restricted notes and retains
             nodes: [
               {
                 id: "gid://gitlab/Note/" + num,
+                discussion: { id: "discussion" },
                 body: "hello",
                 author: { username: "test" },
                 system: false,
@@ -517,6 +519,7 @@ test("anonymous GitLab uses public GraphQL for REST-restricted notes and retains
   );
   assert.equal(records[0].comments[0].raw.id, "gid://gitlab/Note/10");
   assert.equal(records[1].comments[0].author, "test");
+  assert.equal(records[0].comments[1].parent, "10");
   assert.equal(calls[3].url.pathname, "/gl/api/graphql");
   assert.match(calls[3].url.searchParams.get("query"), /dev\/sub\/x/);
   assert.match(calls[4].url.searchParams.get("query"), /abcd\+\//);
@@ -683,4 +686,43 @@ test("Forgejo dry runs plan labels without creating them, and writes use numeric
   await assign(record, { type: "issue", number: 1, raw: {} });
   assert.deepEqual(calls[4].body, { labels: [12] });
   assert.deepEqual(calls[5].body, { milestone: 31 });
+});
+
+test("GitLab preserves paginated issue and MR discussion replies missing from Notes", async () => {
+  for (const type of ["issue", "pull"]) {
+    const route = type === "issue" ? "issues" : "merge_requests";
+    const path = "/api/v4/projects/dev%2Fx/" + route + "/3/discussions";
+    const first = { id: 5, body: "root", author: { username: "a" } };
+    const answer = {
+      id: 6,
+      body: "reply",
+      internal: true,
+      position: { new_line: 7 },
+    };
+    const { host, calls } = fixture({ provider: "gitlab" }, [
+      [{ id: 1, body: "free" }, first],
+      Response.json(
+        [
+          {
+            id: "one",
+            individual_note: true,
+            notes: [{ id: 1, body: "free" }],
+          },
+        ],
+        {
+          headers: { link: "<" + path + "?page=2>; rel=next" },
+        },
+      ),
+      [{ id: "thread", individual_note: false, notes: [first, answer] }],
+    ]);
+    const notes = await host.tracker("x", {}).comments({ type, number: 3 });
+    assert.deepEqual(
+      notes.map((n) => n.number),
+      [1, 5, 6],
+    );
+    assert.equal(notes[2].parent, 5);
+    assert.equal(notes[2].raw.position.new_line, 7);
+    assert.equal(notes[2].raw.internal, true);
+    assert.equal(calls[2].url.pathname, path);
+  }
 });

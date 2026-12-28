@@ -50,7 +50,7 @@ export function publicReader(call, endpoint, project) {
       `,
         [field + "(iid: " + JSON.stringify(String(item.number)) + ")"],
       );
-      return nodes.map((raw) => {
+      const comments = nodes.map((raw) => {
         // Keep the GraphQL record for restoration, but key the mirror by the
         // REST note ID so introducing a token later won't duplicate comments.
         const number = raw?.id?.match(/^gid:\/\/gitlab\/\w*Note\/(\d+)$/)?.[1];
@@ -64,6 +64,24 @@ export function publicReader(call, endpoint, project) {
           author: raw.author?.username,
         };
       });
+      // GitLab's public connection can be newest first. Use the oldest
+      // visible note in a shared discussion as the portable thread root.
+      const roots = new Map();
+      for (const note of comments) {
+        const id = note.raw.discussion?.id;
+        if (!id) continue;
+        const root = roots.get(id);
+        if (!root || BigInt(note.number) < BigInt(root.number))
+          roots.set(id, note);
+      }
+      for (const note of comments) {
+        const id = note.raw.discussion?.id;
+        const root = roots.get(id);
+        if (!root || root === note) continue;
+        root.raw.thread = note.raw.thread = id;
+        note.parent = note.raw.parent = root.number;
+      }
+      return rootsFirst(comments);
     },
     labels: () => connection("labels", "id title color description textColor"),
     milestones: () =>
@@ -91,4 +109,57 @@ export function publicReader(call, endpoint, project) {
       return releases;
     },
   };
+}
+
+// The Notes endpoint omits DiscussionNotes. Discussions can also include
+// ordinary notes, so fold both paginated collections by the stable note ID.
+export async function gitlabNotes(list, path) {
+  const rows = new Map();
+  const add = (note, thread, parent) => {
+    if (note?.id == null || typeof note.body !== "string")
+      throw Error("Incomplete GitLab discussion note");
+    const key = String(note.id);
+    rows.set(key, {
+      ...rows.get(key),
+      ...note,
+      ...(thread && { thread, parent }),
+    });
+  };
+  for (const note of await list(path + "/notes")) add(note);
+  for (const group of await list(path + "/discussions")) {
+    if (!group?.id || !Array.isArray(group.notes) || !group.notes.length)
+      throw Error("Incomplete GitLab discussion");
+    const thread = !group.individual_note && group.id;
+    for (const [index, note] of group.notes.entries())
+      add(note, thread, index && thread ? group.notes[0].id : undefined);
+  }
+  // Notes may arrive newest first. Emit roots before any linked replies.
+  return rootsFirst([...rows.values()]);
+}
+
+function rootsFirst(rows) {
+  return rows.sort(
+    (a, b) => Number(a.parent != null) - Number(b.parent != null),
+  );
+}
+
+// Resolve source threads to destination IDs, including after a restart.
+// An existing flat copy from an older mirror must not be recreated.
+export async function gitlabComment(call, path, body, old, source, threads) {
+  const base = path + "/discussions";
+  const thread = old ? old.thread : threads?.get(source?.thread);
+  const data = { body };
+  if (!old && (source?.internal || source?.confidential)) data.internal = true;
+  if (!old && source?.thread && !thread && source.parent == null) {
+    const result = await call(base, "POST", data);
+    const root = result?.notes?.[0];
+    if (!result?.id || !root?.id) throw Error("Missing GitLab thread identity");
+    return { ...root, thread: result.id };
+  }
+  const prefix = thread ? base + "/" + encodeURIComponent(thread) : path;
+  const route =
+    prefix + "/notes" + (old ? "/" + encodeURIComponent(old.id) : "");
+  const result = await call(route, old ? "PUT" : "POST", data);
+  if (!result?.id) throw Error("Missing GitLab note identity");
+  return { ...result, thread };
 }

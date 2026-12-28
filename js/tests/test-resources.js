@@ -109,7 +109,12 @@ test("GitHub gist files and replies become private GitLab snippets and replay wi
         assert.match(path, /files\/HEAD\/a\/raw$/);
         return "text";
       },
-      list: async (path) => (path.endsWith("/notes") ? notes : rows),
+      list: async (path) =>
+        path.endsWith("/discussions")
+          ? []
+          : path.endsWith("/notes")
+            ? notes
+            : rows,
       call: async (path, method, payload) => {
         if (!method) return rows[0];
         writes.push(payload);
@@ -568,4 +573,33 @@ test("GitLab boards reuse matching labels and preserve unmanaged boards", async 
   await copyProjects(api, {}, data, state);
   assert.deepEqual(calls, [{ name: "Work" }, { label_id: 4 }]);
   await assert.rejects(copyProjects(api, {}, data, context()), /Unmanaged/);
+});
+
+test("GitLab project snippet discussions retain parentage and fail on incomplete replies", async () => {
+  const thread = {
+    id: "discussion",
+    individual_note: false,
+    notes: [
+      { id: 1, body: "first" },
+      { id: 2, body: "second" },
+    ],
+  };
+  const api = {
+    dialect: "gitlab",
+    base: "/projects/1",
+    http: {
+      call: async () => ({ id: 3, file_name: "story", visibility: "private" }),
+      raw: async () => "text",
+      list: async (path) =>
+        path.endsWith("/notes")
+          ? []
+          : path.endsWith("/discussions")
+            ? [thread]
+            : [{ id: 3 }],
+    },
+  };
+  const [snippet] = await readSnippets(api);
+  assert.equal(snippet.comments[1].parent, 1);
+  thread.notes[1].body = null;
+  await assert.rejects(readSnippets(api), /Incomplete GitLab discussion/);
 });

@@ -45,8 +45,12 @@ export function relationships(data) {
         add(repo, key, resource);
         for (const item of row.items ?? [])
           add(resource, "item", item.content?.id ?? item.id);
-        for (const note of row.comments ?? [])
-          add(resource, "comment", resource + "/comments/" + note.id);
+        for (const note of row.comments ?? []) {
+          const child = resource + "/comments/" + note.id;
+          add(resource, "comment", child);
+          if (note.parent != null)
+            add(child, "replyTo", resource + "/comments/" + note.parent);
+        }
       }
   }
   return formatIndented({ id: "mirror", obj: { repo, links } });

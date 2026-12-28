@@ -60,7 +60,9 @@ export async function collectResources(api, data, config, dir) {
 
 export function privateResources({ resources }) {
   return (
-    resources?.snippets?.some((s) => !s.public) ||
+    resources?.snippets?.some(
+      (s) => !s.public || s.comments?.some((n) => n.internal || n.confidential),
+    ) ||
     resources?.projects?.some((p) => p.public === false) ||
     resources?.assets?.some((a) => a.private)
   );

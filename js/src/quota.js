@@ -13,7 +13,7 @@ function gitlabBucket(token, method, path) {
   if (!token) return path === "/api/graphql" ? "graphql" : "anonymous";
   if (method === "POST") {
     if (path.endsWith("/projects")) return "project";
-    if (path.endsWith("/notes")) return "note";
+    if (path.endsWith("/notes") || path.endsWith("/discussions")) return "note";
   }
   return "authenticated";
 }

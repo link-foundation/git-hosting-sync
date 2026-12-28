@@ -261,3 +261,52 @@ test("retain the last clean comment when the canonical edit did not stick", asyn
   await run({ autoFix: true });
   assert.equal(notes.get(1).length, 2);
 });
+
+test("GitLab replays native threads once and edits replies by destination discussion ID", async () => {
+  const { tracker } = await import("../src/tracker.js");
+  const { api, run, source } = fixture();
+  const writes = [],
+    notes = [];
+  const http = {
+    list: async (path) =>
+      path.endsWith("/notes")
+        ? []
+        : notes.length
+          ? [{ id: "new", individual_note: false, notes }]
+          : [],
+    call: async (path, method, data) => {
+      writes.push([method, path]);
+      const note = {
+        id: notes.length + 100,
+        body: data.body,
+        author: { id: 5 },
+      };
+      if (method === "PUT") return Object.assign(notes[1], data);
+      notes.push(note);
+      if (path.endsWith("/discussions")) return { id: "new", notes: [note] };
+      return note;
+    },
+  };
+  const target = tracker({
+    http,
+    dialect: "gitlab",
+    repo: {},
+    base: "/projects/1",
+  });
+  api.comments = target.comments;
+  api.comment = target.comment;
+  source.comments = [
+    { number: 5, body: "first", raw: { thread: "old" } },
+    { number: 7, body: "reply", raw: { thread: "old", parent: 5 } },
+  ];
+  await run();
+  assert.deepEqual(await run(), []);
+  source.comments[1].body = "new reply";
+  await run();
+  assert.match(notes[1].body, /new reply/);
+  assert.deepEqual(writes, [
+    ["POST", "/projects/1/issues/1/discussions"],
+    ["POST", "/projects/1/issues/1/discussions/new/notes"],
+    ["PUT", "/projects/1/issues/1/discussions/new/notes/101"],
+  ]);
+});
